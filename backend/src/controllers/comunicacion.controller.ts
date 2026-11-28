@@ -193,6 +193,7 @@ const listMensajes = async (req, res) => {
          SET leido = true, leido_en = CURRENT_TIMESTAMP
          WHERE link_type = $1 AND link_id = $2
            AND recipient_user_id = $3
+           AND tipo_registro = 'mensaje'
            AND COALESCE(leido, false) = false`,
         [context.linkType, context.linkId, userId]
       );
@@ -203,6 +204,7 @@ const listMensajes = async (req, res) => {
          FROM mensajes_comunicacion m
          INNER JOIN usuarios u ON u.id = m.sender_user_id
          WHERE m.link_type = $1 AND m.link_id = $2
+           AND m.tipo_registro = 'mensaje'
          ORDER BY m.creado_en ASC, m.id ASC
          LIMIT 200`,
         [context.linkType, context.linkId, userId]
@@ -228,6 +230,7 @@ const listMensajes = async (req, res) => {
        WHERE recipient_user_id = $1
          AND sender_user_id = $2
          AND link_type IS NULL AND link_id IS NULL
+         AND tipo_registro = 'mensaje'
          AND COALESCE(leido, false) = false`,
       [userId, contactId]
     );
@@ -238,6 +241,7 @@ const listMensajes = async (req, res) => {
        WHERE ((sender_user_id = $1 AND recipient_user_id = $2)
           OR (sender_user_id = $2 AND recipient_user_id = $1))
          AND link_type IS NULL AND link_id IS NULL
+         AND tipo_registro = 'mensaje'
        ORDER BY creado_en ASC, id ASC
        LIMIT 200`,
       [userId, contactId]
@@ -308,9 +312,9 @@ const sendMensaje = async (req, res) => {
 
       const result = await pool.query(
         `INSERT INTO mensajes_comunicacion
-           (sender_user_id, recipient_user_id, mensaje, reserva_id, leido, link_type, link_id)
-         VALUES ($1, $2, $3, $4, false, $5, $6)
-         RETURNING id, sender_user_id, recipient_user_id, mensaje, reserva_id, link_type, link_id, creado_en,
+           (sender_user_id, recipient_user_id, mensaje, reserva_id, leido, link_type, link_id, tipo_registro)
+         VALUES ($1, $2, $3, $4, false, $5, $6, 'mensaje')
+         RETURNING id, sender_user_id, recipient_user_id, mensaje, reserva_id, link_type, link_id, tipo_registro, creado_en,
                    COALESCE(leido, false) AS leido`,
         [senderUserId, recipientId, mensaje, context.reservaId, context.linkType, context.linkId]
       );
@@ -352,10 +356,11 @@ const sendMensaje = async (req, res) => {
          reserva_id,
          link_type,
          link_id,
+         tipo_registro,
          leido
        )
-       VALUES ($1, $2, $3, $4, NULL, NULL, false)
-       RETURNING id, sender_user_id, recipient_user_id, mensaje, reserva_id, creado_en, COALESCE(leido, false) AS leido`,
+       VALUES ($1, $2, $3, $4, NULL, NULL, 'mensaje', false)
+       RETURNING id, sender_user_id, recipient_user_id, mensaje, reserva_id, creado_en, tipo_registro, COALESCE(leido, false) AS leido`,
       [senderUserId, recipientUserId, mensaje, reservaId]
     );
 
@@ -381,6 +386,7 @@ const listNotificaciones = async (req, res) => {
       `SELECT COUNT(*)::int AS unread_count
        FROM mensajes_comunicacion
        WHERE recipient_user_id = $1
+         AND tipo_registro = 'notificacion'
          AND COALESCE(leido, false) = false`,
       [userId]
     );
@@ -394,6 +400,7 @@ const listNotificaciones = async (req, res) => {
          m.reserva_id,
          m.link_type,
          m.link_id,
+         m.tipo_registro,
          m.creado_en,
          COALESCE(m.leido, false) AS leido,
          u.nombre AS sender_nombre,
@@ -401,6 +408,7 @@ const listNotificaciones = async (req, res) => {
        FROM mensajes_comunicacion m
        INNER JOIN usuarios u ON u.id = m.sender_user_id
        WHERE m.recipient_user_id = $1
+         AND m.tipo_registro = 'notificacion'
        ORDER BY m.creado_en DESC, m.id DESC
        LIMIT 20`,
       [userId]
@@ -433,6 +441,7 @@ const markNotificacionLeida = async (req, res) => {
            leido_en = CURRENT_TIMESTAMP
        WHERE id = $1
          AND recipient_user_id = $2
+         AND tipo_registro = 'notificacion'
        RETURNING id`,
       [notifId, userId]
     );
@@ -461,6 +470,7 @@ const markAllNotificacionesLeidas = async (req, res) => {
        SET leido = true,
            leido_en = CURRENT_TIMESTAMP
        WHERE recipient_user_id = $1
+         AND tipo_registro = 'notificacion'
          AND COALESCE(leido, false) = false`,
       [userId]
     );

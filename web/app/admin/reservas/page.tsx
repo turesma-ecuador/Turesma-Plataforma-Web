@@ -11,12 +11,11 @@ import { useRouter } from "next/navigation";
 import {
   Calendar, Plus, Edit3, Trash2, X, Search,
   CheckCircle, Clock, AlertCircle, Loader2, User, Car,
-  MapPin, ArrowRight, CreditCard, FileSpreadsheet, History, MessageCircle
+  MapPin, ArrowRight, CreditCard, FileSpreadsheet, History
 } from "lucide-react";
 import { MapPicker, Punto } from "../../../components/map-picker";
 import { VehiculoCalendario } from "../../../components/vehiculo-calendario";
 import { useConfirm } from "../../../components/confirm-dialog";
-import { CommunicationPanel } from "../../../components/communication-panel";
 
 const API_URL = API_BASE_URL;
 
@@ -284,7 +283,6 @@ export default function AdminReservasPage() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const [focusedReservationId, setFocusedReservationId] = useState<number | null>(null);
-  const [conversationReservationId, setConversationReservationId] = useState<number | null>(null);
   const [solicitudesCambioDestino, setSolicitudesCambioDestino] = useState<CambioDestinoAdmin[]>([]);
   const [propuestasCambio, setPropuestasCambio] = useState<Record<number, { total: string; nota: string; referencia: string }>>({});
   const [savingChangeIds, setSavingChangeIds] = useState<Set<number>>(() => new Set());
@@ -307,23 +305,7 @@ export default function AdminReservasPage() {
       setSearch(String(reservationId));
       setVistaReservas("todas");
     }
-    const chatMatch = /^reserva:(\d+)$/.exec(params.get("chat") || "");
-    if (chatMatch) {
-      const chatReservationId = Number(chatMatch[1]);
-      setConversationReservationId(chatReservationId);
-      setFocusedReservationId(chatReservationId);
-      setSearch(String(chatReservationId));
-      setVistaReservas("todas");
-    }
   }, []);
-
-  const openReservationConversation = (reservation: Reserva) => {
-    setFocusedReservationId(reservation.id);
-    setConversationReservationId(reservation.id);
-    setSearch(String(reservation.id));
-    setVistaReservas("todas");
-    setFiltroEstado("todos");
-  };
 
   useEffect(() => {
     if (!prefilledClientId || loading) return;
@@ -979,16 +961,6 @@ export default function AdminReservasPage() {
         return (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4">
             <p className="text-sm font-bold text-blue-900">Reserva #{reservation.id} · Estado: {ESTADO_LABEL[reservation.estado] || reservation.estado.replace("_", " ")}.</p>
-            {conversationReservationId === reservation.id && (
-              <CommunicationPanel
-                contextType="reserva"
-                contextId={reservation.id}
-                contextTitle={`Reserva #${reservation.id} · ${reservation.cliente_nombre || `Cliente #${reservation.usuario_id}`}`}
-                initiallyOpen
-                hideTrigger
-                onClose={() => setConversationReservationId(null)}
-              />
-            )}
             {reservation.estado === "confirmada" && (
               <button type="button" onClick={() => router.push(`/admin/operaciones?reserva_id=${reservation.id}`)} className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-black uppercase tracking-widest text-white hover:bg-slate-700">
                 Continuar a despacho
@@ -1089,7 +1061,6 @@ export default function AdminReservasPage() {
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-2 pt-1">
-                  <button type="button" onClick={() => openReservationConversation(r)} className="w-full rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] font-black uppercase text-blue-800 hover:bg-blue-100">Conversación</button>
                   <button onClick={() => void openHistory(r)} className="flex-1 rounded-lg bg-violet-50 px-3 py-2 text-[11px] font-black uppercase text-violet-700">Historial</button>
                   <button
                     onClick={() => { setEstadoModal(r); setNuevoEstado(TRANSICIONES_VALIDAS[r.estado]?.[0] || ""); }}
@@ -1196,7 +1167,6 @@ export default function AdminReservasPage() {
                     </td>
                     <td className="px-2.5 py-3">
                       <div className="flex items-center gap-0.5">
-                        <button type="button" onClick={() => openReservationConversation(r)} aria-label={`Conversación de reserva ${r.id}`} title="Conversación" className="rounded-lg p-1 text-blue-700 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-[#E31E24]"><MessageCircle size={14} /></button>
                         <button type="button" onClick={() => void openHistory(r)} aria-label={`Historial de reserva ${r.id}`} className="rounded-lg p-1 text-violet-600 hover:bg-violet-50 focus-visible:ring-2 focus-visible:ring-[#E31E24]" title="Ver historial"><History size={14} /></button>
                         <button
                           type="button"

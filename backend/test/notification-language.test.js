@@ -19,6 +19,7 @@ test("guarda el texto en inglés solo si el destinatario lo prefiere", async () 
   assert.equal(sent, true);
   assert.match(calls[0].sql, /preferred_language/i);
   assert.match(calls[0].sql, /WHEN[\s\S]*= 'en'[\s\S]*THEN \$7[\s\S]*ELSE \$3/i);
+  assert.match(calls[0].sql, /tipo_registro[\s\S]*'notificacion'/i);
   assert.deepEqual(calls[0].params, [1, 2, "Texto en español", 7, "reserva", 7, "English text"]);
 });
 

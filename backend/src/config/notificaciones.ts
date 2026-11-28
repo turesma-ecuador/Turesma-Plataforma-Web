@@ -4,8 +4,7 @@ const pool = require("./db");
 
 export type LinkType = "cotizacion" | "reserva" | "requerimiento" | "pago" | null;
 
-// Inserta una notificación (mensaje) para que aparezca en la campanita del destinatario.
-// linkType/linkId permiten que el frontend navegue directo al recurso al hacer clic.
+// Inserta una notificación del sistema para la campanita del destinatario.
 const crearNotificacion = async (
   senderId: number | null | undefined,
   recipientId: number | null | undefined,
@@ -18,14 +17,14 @@ const crearNotificacion = async (
   if (!senderId || !recipientId || Number(senderId) === Number(recipientId)) return false;
   try {
     await pool.query(
-      `INSERT INTO mensajes_comunicacion (sender_user_id, recipient_user_id, mensaje, reserva_id, leido, link_type, link_id)
+      `INSERT INTO mensajes_comunicacion (sender_user_id, recipient_user_id, mensaje, reserva_id, leido, link_type, link_id, tipo_registro)
        VALUES ($1, $2,
          CASE
            WHEN COALESCE((SELECT preferred_language FROM usuarios WHERE id = $2), 'es') = 'en'
              AND $7::text IS NOT NULL THEN $7
            ELSE $3
          END,
-         $4, false, $5, $6)`,
+         $4, false, $5, $6, 'notificacion')`,
       [senderId, recipientId, mensaje, reservaId, linkType, linkId, englishMessage]
     );
     return true;

@@ -814,6 +814,7 @@ const initDatabase = async () => {
       mensaje TEXT NOT NULL,
       leido BOOLEAN DEFAULT false,
       leido_en TIMESTAMP,
+      tipo_registro VARCHAR(20) NOT NULL DEFAULT 'notificacion',
       creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
   `);
@@ -823,7 +824,8 @@ const initDatabase = async () => {
     ADD COLUMN IF NOT EXISTS leido BOOLEAN DEFAULT false,
     ADD COLUMN IF NOT EXISTS leido_en TIMESTAMP,
     ADD COLUMN IF NOT EXISTS link_type VARCHAR(30),
-    ADD COLUMN IF NOT EXISTS link_id INT;
+    ADD COLUMN IF NOT EXISTS link_id INT,
+    ADD COLUMN IF NOT EXISTS tipo_registro VARCHAR(20) NOT NULL DEFAULT 'notificacion';
   `);
 
   await pool.query(`

@@ -14,7 +14,6 @@ import { getAuthHeaders, getStoredToken, handleUnauthorized } from "../../../lib
 import { useClienteGuard } from "../../../lib/use-cliente-guard";
 import { useAutoRefresh } from "../../../lib/use-auto-refresh";
 import { WhatsAppButton } from "../../../components/whatsapp-button";
-import { CommunicationPanel } from "../../../components/communication-panel";
 import { descargarArchivo } from "../../../lib/download";
 import { formatLocalizedDate, LocalizedContent, useLocale } from "../../../lib/i18n";
 
@@ -985,13 +984,6 @@ export default function ClienteHistorialPage() {
                     </button>
                   )
                 ) : null}
-                <div className="mt-4 border-t border-slate-100 pt-3">
-                  <CommunicationPanel
-                    contextType="reserva"
-                    contextId={r.id}
-                    contextTitle={`Reserva #${r.id}`}
-                  />
-                </div>
               </div>
             );
           })}

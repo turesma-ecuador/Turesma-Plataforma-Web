@@ -18,7 +18,6 @@ import { VehiculoCalendario } from "../../../components/vehiculo-calendario";
 import { calcularRuta, formatDuracion, reverseGeocode, RutaCalculada } from "../../../lib/leaflet";
 import { formatLocalizedDate, LocalizedContent, useLocale } from "../../../lib/i18n";
 import { ClientGuidedTour } from "../_components/client-guided-tour";
-import { CommunicationPanel } from "../../../components/communication-panel";
 import { ItineraryMapPicker } from "../../../components/itinerary-map-picker";
 import type { ItineraryDestination } from "../../../components/itinerary-map-picker";
 
@@ -1529,13 +1528,6 @@ export default function ClienteCotizarPage() {
                       )}
                     </div>
                   )}
-                  <div className="border-t border-slate-100 px-4 py-3 sm:px-5">
-                    <CommunicationPanel
-                      contextType="cotizacion"
-                      contextId={cot.id}
-                      contextTitle={`Cotización #${cot.id}`}
-                    />
-                  </div>
                 </div>
               );
             })}

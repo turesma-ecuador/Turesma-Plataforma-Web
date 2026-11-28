@@ -30,7 +30,12 @@ require.cache[dbModule] = {
   paths: [],
 };
 
-const { listMensajes, sendMensaje } = require("../dist/controllers/comunicacion.controller");
+const {
+  listMensajes,
+  listNotificaciones,
+  markAllNotificacionesLeidas,
+  sendMensaje,
+} = require("../dist/controllers/comunicacion.controller");
 
 const setup = () => {
   queries.length = 0;
@@ -108,6 +113,7 @@ test("el cliente puede iniciar una conversación ligada a su requerimiento", asy
   assert.equal(res.body.mensaje.recipient_user_id, 1);
   assert.equal(res.body.mensaje.link_type, "requerimiento");
   assert.equal(res.body.mensaje.link_id, 5);
+  assert.match(queries.find(({ query }) => query.startsWith("insert into mensajes_comunicacion")).query, /tipo_registro[\s\S]*'mensaje'/i);
   assert.deepEqual(queries.find(({ query }) => query.startsWith("insert into mensajes_comunicacion")).params, [
     99, 1, "¿Puedo llevar maletas?", null, "requerimiento", 5,
   ]);
@@ -184,4 +190,27 @@ test("la lectura contextual filtra por hilo y devuelve el autor del mensaje", as
   assert.ok(queries.some(({ query, params }) =>
     query.includes("where m.link_type = $1 and m.link_id = $2") && params[0] === "requerimiento" && params[1] === 5
   ));
+  assert.ok(queries.some(({ query }) => query.includes("m.tipo_registro = 'mensaje'")));
+});
+
+test("las notificaciones excluyen mensajes y solo cuentan notificaciones del sistema", async () => {
+  setup();
+  const res = response();
+  await listNotificaciones({ user: { id: 99 } }, res);
+
+  assert.equal(res.statusCode, 200);
+  const notificationQueries = queries.filter(({ query }) => query.includes("tipo_registro"));
+  assert.equal(notificationQueries.length, 2);
+  assert.ok(notificationQueries.every(({ query }) => query.includes("tipo_registro = 'notificacion'")));
+});
+
+test("marcar todas como leídas no cambia el estado de mensajes", async () => {
+  setup();
+  const res = response();
+  await markAllNotificacionesLeidas({ user: { id: 99 } }, res);
+
+  assert.equal(res.statusCode, 200);
+  const update = queries.find(({ query }) => query.startsWith("update mensajes_comunicacion"));
+  assert.ok(update);
+  assert.match(update.query, /tipo_registro = 'notificacion'/);
 });
