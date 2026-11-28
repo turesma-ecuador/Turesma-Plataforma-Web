@@ -53,6 +53,7 @@ installMock("../dist/config/db", pool);
 installMock("../dist/config/notificaciones", {
   async crearNotificacion(...args) { notifications.push(args); },
   async notificarAdmins() {},
+  async notificarAdminsPorReserva() {},
 });
 installMock("../dist/config/reservaMailer", { async notificarClienteReserva() {} });
 installMock("../dist/config/payphone", {

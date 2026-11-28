@@ -2,7 +2,7 @@ export {};
 
 const pool = require("../config/db");
 const { syncReservaEstadosAutomaticos } = require("../config/reservaEstadoAuto");
-const { crearNotificacion, notificarAdmins } = require("../config/notificaciones");
+const { crearNotificacion, notificarAdminsPorReserva } = require("../config/notificaciones");
 const { notificarClienteReserva, notificarConductorOperacion } = require("../config/reservaMailer");
 
 const parsePositiveInt = (value) => {
@@ -1197,7 +1197,7 @@ const reportarIncidenciaReservaConductor = async (req, res) => {
       ]
     );
     await client.query("COMMIT");
-    await notificarAdmins(
+    await notificarAdminsPorReserva(
       conductorId,
       `El conductor reportó un retraso en la reserva #${reservaId}. Nueva llegada estimada: ${eta.toLocaleString("es-EC")}.`,
       "reserva",
@@ -1444,7 +1444,7 @@ const confirmarRecepcionOperacionConductor = async (req, res) => {
     const unitLabel = operation.requerimiento_id
       ? ` · Grupo ${operation.grupo_numero}, unidad ${operation.unidad_numero}`
       : "";
-    await notificarAdmins(
+    await notificarAdminsPorReserva(
       conductorId,
       `El conductor confirmó que recibió la asignación de la reserva #${operation.reserva_id}${unitLabel}.`,
       "reserva",
@@ -1563,7 +1563,7 @@ const marcarLlegadaDestinoConductor = async (req, res) => {
     ? ` · Grupo ${eventData.groupNumber}, unidad ${eventData.unitNumber}`
     : "";
   const arrivalMessage = `El conductor registró la llegada ${eventData.arrivedNumber}/${eventData.stopCount} a ${eventData.pointLabel} en la reserva #${eventData.reservaId}${unitLabel}.`;
-  await notificarAdmins(conductorId, arrivalMessage, "reserva", eventData.reservaId);
+  await notificarAdminsPorReserva(conductorId, arrivalMessage, "reserva", eventData.reservaId);
   await crearNotificacion(
     conductorId,
     eventData.clienteId,
@@ -1912,8 +1912,8 @@ const registrarViajeConductor = async (req, res) => {
     // Avisar al admin y al cliente (con enlace directo a la reserva)
     const conductorInfo = await pool.query(`SELECT nombre FROM usuarios WHERE id = $1 LIMIT 1`, [conductorId]);
     const nombreConductor = conductorInfo.rows[0]?.nombre || "Un conductor";
-    const { notificarAdmins, crearNotificacion } = require("../config/notificaciones");
-    await notificarAdmins(conductorId, `${nombreConductor} registró un viaje completado #${reserva.id}: ${origen} → ${destino} ($${Number(valorCobrado).toFixed(2)}).`, "reserva", reserva.id);
+    const { notificarAdminsPorReserva, crearNotificacion } = require("../config/notificaciones");
+    await notificarAdminsPorReserva(conductorId, `${nombreConductor} registró un viaje completado #${reserva.id}: ${origen} → ${destino} ($${Number(valorCobrado).toFixed(2)}).`, "reserva", reserva.id);
     await crearNotificacion(conductorId, clienteId, `Tu viaje #${reserva.id} fue registrado por el conductor. ¡Puedes calificarlo en tu historial!`, reserva.id, "reserva", reserva.id, `Your trip #${reserva.id} was recorded by the driver. You can rate it in your history.`);
 
     return res.status(201).json({

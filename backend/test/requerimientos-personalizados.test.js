@@ -51,6 +51,7 @@ const pool = {
         detalles: params[10],
         reserva_id: null,
         precio_final: null,
+        responsable_admin_id: null,
       };
       return { rows: [{ id: 44, estado: "pendiente", creado_en: "2026-11-03T20:00:00Z" }], rowCount: 1 };
     }
@@ -197,7 +198,9 @@ test("valida y guarda un requerimiento personalizado asociado al cliente autenti
   assert.deepEqual(JSON.parse(queries.at(-1).params[11])[0].itinerario, [
     { destino: "Cuenca", fecha_llegada: "2026-11-10", hora_salida: "10:00", dias_estadia: 1 },
   ]);
-  assert.equal(sentNotifications[0][0], "admins");
+  assert.equal(sentNotifications.length, 0);
+  assert.equal(savedRequest.responsable_admin_id, null);
+  savedRequest.responsable_admin_id = 2;
 });
 
 test("responder guarda el texto, cambia el estado automáticamente e informa fallos de entrega", async () => {
@@ -282,10 +285,11 @@ test("acepta la propuesta de forma idempotente y crea una reserva maestra por el
   assert.equal(savedRequest.estado, "pago_pendiente");
   const reservationInsert = queries.find(item => item.query.startsWith("insert into reservas"));
   assert.ok(reservationInsert);
-  assert.match(reservationInsert.query, /fecha_servicio, fecha_salida\) values \(\$1, \$2, \$3, \$3, \$4, \$5, 'pendiente_pago', \$6, \$7, 'varios', \$8, 0, 'pendiente', \$9, \$10::timestamp\)/);
+  assert.match(reservationInsert.query, /fecha_servicio, fecha_salida, responsable_admin_id\) values \(\$1, \$2, \$3, \$3, \$4, \$5, 'pendiente_pago', \$6, \$7, 'varios', \$8, 0, 'pendiente', \$9, \$10::timestamp, \$11\)/);
   assert.equal(reservationInsert.params[1], "2026-11-10");
   assert.equal(reservationInsert.params[8], "2026-11-10");
   assert.equal(reservationInsert.params[9], "2026-11-10 08:30");
+  assert.equal(reservationInsert.params[10], 2);
 
   const second = response();
   await aceptarPropuestaRequerimiento({ params: { id: "44" }, user: { id: 7 } }, second);

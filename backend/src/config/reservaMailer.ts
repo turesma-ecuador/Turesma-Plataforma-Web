@@ -2,7 +2,7 @@ export {};
 
 const pool = require("./db");
 const { enviarCorreo } = require("./mailer");
-const { crearNotificacion, notificarAdmins } = require("./notificaciones");
+const { crearNotificacion, notificarAdminsPorReserva } = require("./notificaciones");
 const {
   escapeHtml,
   getWebBaseUrl,
@@ -518,7 +518,7 @@ const notificarReprogramacion = async (reservaId: number, senderId: number | nul
     }
 
     // 2) Aviso in-app al admin
-    await notificarAdmins(
+    await notificarAdminsPorReserva(
       senderId,
       `${d.cliente_nombre || "Un cliente"} reprogramó la reserva #${reservaId} (${d.origen} → ${d.destino}). Nueva salida: ${cuando}.`,
       "reserva",

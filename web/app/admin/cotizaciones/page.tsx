@@ -9,6 +9,7 @@ import { escapeReportHtml, openPrintableReport } from "../../../lib/print-report
 import { useAutoRefresh } from "../../../lib/use-auto-refresh";
 import { WhatsAppButton } from "../../../components/whatsapp-button";
 import { useConfirm } from "../../../components/confirm-dialog";
+import { CaseAssignment, type AdminResponsable, type AssignmentHistoryEntry } from "./_components/case-assignment";
 import {
   FileText, Check, X, Eye, Loader2,
   MapPin, Users, Calendar, DollarSign, Clock, Car,
@@ -52,6 +53,9 @@ type Cotizacion = {
   vehiculo_conductor_nombre?: string | null;
   respuesta_admin?: string | null;
   reserva_id?: number | null;
+  responsable_admin_id?: number | null;
+  responsable_admin_nombre?: string | null;
+  historial_asignaciones?: AssignmentHistoryEntry[];
   creado_en: string;
 };
 
@@ -102,6 +106,9 @@ type RequerimientoPersonalizado = {
   estado_despacho?: string | null;
   error_despacho?: string | null;
   respuesta_admin?: string | null;
+  responsable_admin_id?: number | null;
+  responsable_admin_nombre?: string | null;
+  historial_asignaciones?: AssignmentHistoryEntry[];
   creado_en: string;
 };
 
@@ -122,13 +129,16 @@ type NegoItem = { actor: string; precio: number | null; mensaje: string | null; 
 const INPUT_CLS = "w-full rounded-xl border-2 border-slate-100 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 outline-none transition-all focus:border-[#E31E24] focus:bg-white placeholder:font-normal";
 
 function AdminCotizacionesContent() {
-  const { checkingSession } = useAdminGuard();
+  const { user, checkingSession } = useAdminGuard();
   const confirmar = useConfirm();
   const router = useRouter();
   const searchParams = useSearchParams();
   const pendingFocusId = useRef<number | null>(null);
   const [cotizaciones, setCotizaciones] = useState<Cotizacion[]>([]);
   const [customRequests, setCustomRequests] = useState<RequerimientoPersonalizado[]>([]);
+  const [administradores, setAdministradores] = useState<AdminResponsable[]>([]);
+  const [filtroResponsable, setFiltroResponsable] = useState<"sin_asignar" | "mias" | "todas">("sin_asignar");
+  const [assignmentBusyId, setAssignmentBusyId] = useState<string | null>(null);
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeSection, setActiveSection] = useState<"cotizaciones" | "requerimientos">("cotizaciones");
@@ -149,13 +159,19 @@ function AdminCotizacionesContent() {
   const load = async (silencioso = false) => {
     if (!silencioso) setLoading(true);
     try {
-      const [cotRes, resRes, customRes] = await Promise.all([
+      const [cotRes, resRes, customRes, adminsRes] = await Promise.all([
         fetch(`${API_URL}/api/admin/cotizaciones?estado=${filtro}`, { headers: getAuthHeaders() }),
         fetch(`${API_URL}/api/admin/cotizaciones/resumen`, { headers: getAuthHeaders() }),
         fetch(`${API_URL}/api/admin/requerimientos-personalizados`, { headers: getAuthHeaders() }),
+        fetch(`${API_URL}/api/admin/cotizaciones/responsables`, { headers: getAuthHeaders() }),
       ]);
       if (cotRes.ok) setCotizaciones(await cotRes.json());
       if (resRes.ok) setResumen(await resRes.json());
+      if (adminsRes.ok) {
+        setAdministradores(await adminsRes.json());
+      } else if (!silencioso) {
+        setErr("No se pudieron cargar los administradores disponibles para asignar casos.");
+      }
       if (customRes.ok) {
         const rows: RequerimientoPersonalizado[] = await customRes.json();
         setCustomRequests(rows);
@@ -170,13 +186,80 @@ function AdminCotizacionesContent() {
         ])));
         setCustomStatuses(current => Object.fromEntries(rows.map(row => [row.id, current[row.id] ?? row.estado])));
       }
-    } catch { /* silencio */ }
+    } catch (error) {
+      if (!silencioso) setErr(error instanceof Error ? error.message : "No se pudieron cargar las solicitudes");
+    }
     finally { setLoading(false); }
   };
 
   useEffect(() => { if (!checkingSession) load(); }, [checkingSession, filtro]);
 
   useAutoRefresh(() => load(true), { enabled: !checkingSession, immediate: false });
+
+  const tomarCaso = async (tipo: "cotizacion" | "requerimiento", id: number) => {
+    const key = `${tipo}-${id}`;
+    setAssignmentBusyId(key);
+    setErr("");
+    setMsg("");
+    try {
+      const endpoint = tipo === "cotizacion" ? "cotizaciones" : "requerimientos-personalizados";
+      const response = await fetch(`${API_URL}/api/admin/${endpoint}/${id}/tomar`, {
+        method: "POST",
+        headers: getAuthHeaders(),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "No se pudo tomar el caso");
+      setMsg(data.message || "Caso asignado a tu nombre.");
+      await load(true);
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "No se pudo tomar el caso");
+      await load(true);
+    } finally {
+      setAssignmentBusyId(null);
+    }
+  };
+
+  const reasignarCaso = async (tipo: "cotizacion" | "requerimiento", id: number, administradorId: number) => {
+    const target = administradores.find(admin => admin.id === administradorId);
+    const label = tipo === "cotizacion" ? "cotización" : "requerimiento";
+    if (!target || !(await confirmar({
+      title: "Reasignar responsable",
+      message: `¿Reasignar el ${label} #${id} a ${target.nombre}?`,
+      confirmText: "Reasignar",
+    }))) return;
+    const key = `${tipo}-${id}`;
+    setAssignmentBusyId(key);
+    setErr("");
+    setMsg("");
+    try {
+      const endpoint = tipo === "cotizacion" ? "cotizaciones" : "requerimientos-personalizados";
+      const response = await fetch(`${API_URL}/api/admin/${endpoint}/${id}/responsable`, {
+        method: "PATCH",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ admin_id: administradorId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "No se pudo reasignar el caso");
+      setMsg(data.message || "Caso reasignado correctamente.");
+      await load(true);
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "No se pudo reasignar el caso");
+      await load(true);
+    } finally {
+      setAssignmentBusyId(null);
+    }
+  };
+
+  const quoteRows = cotizaciones.filter(cot => {
+    if (filtroResponsable === "todas") return true;
+    if (filtroResponsable === "mias") return Number(cot.responsable_admin_id) === Number(user?.id);
+    return !cot.responsable_admin_id && cot.estado !== "rechazada";
+  });
+  const requestRows = customRequests.filter(request => {
+    if (filtroResponsable === "todas") return true;
+    if (filtroResponsable === "mias") return Number(request.responsable_admin_id) === Number(user?.id);
+    return !request.responsable_admin_id && !["cerrado", "rechazado"].includes(request.estado);
+  });
 
   // ── PROFORMA ────────────────────────────────────────────────────────────────
   const [proformaBusyId, setProformaBusyId] = useState<number | null>(null);
@@ -370,6 +453,10 @@ function AdminCotizacionesContent() {
 
   const handleAprobar = async () => {
     if (!selected || !precioFinal) { setErr("Ingresa el precio final"); return; }
+    if (Number(selected.responsable_admin_id) !== Number(user?.id)) {
+      setErr("Toma la cotización o solicita que te la reasignen antes de aprobarla.");
+      return;
+    }
     setSaving(true); setErr("");
     try {
       const res = await fetch(`${API_URL}/api/admin/cotizaciones/${selected.id}/aprobar`, {
@@ -391,6 +478,10 @@ function AdminCotizacionesContent() {
 
   const handleRechazar = async () => {
     if (!selected) return;
+    if (Number(selected.responsable_admin_id) !== Number(user?.id)) {
+      setErr("Toma la cotización o solicita que te la reasignen antes de rechazarla.");
+      return;
+    }
     setSaving(true); setErr("");
     try {
       const res = await fetch(`${API_URL}/api/admin/cotizaciones/${selected.id}/rechazar`, {
@@ -411,6 +502,10 @@ function AdminCotizacionesContent() {
     request: RequerimientoPersonalizado,
     action: "send_response" | "send_proposal" | "update_status"
   ) => {
+    if (Number(request.responsable_admin_id) !== Number(user?.id)) {
+      setErr("Toma el requerimiento o solicita que te lo reasignen antes de gestionarlo.");
+      return;
+    }
     const responseText = (customResponses[request.id] ?? request.respuesta_admin ?? "").trim();
     if (action === "send_response" && !responseText) {
       setErr("Escribe la respuesta que verá el cliente antes de enviarla.");
@@ -572,12 +667,20 @@ function AdminCotizacionesContent() {
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => setActiveSection("cotizaciones")}
           className={`rounded-xl px-4 py-2.5 text-[10px] font-black uppercase tracking-widest transition ${activeSection === "cotizaciones" ? "bg-[#E31E24] text-white shadow-sm" : "border border-slate-200 bg-white text-slate-500 hover:border-slate-300"}`}>
-          Cotizaciones
+          Cotizaciones {cotizaciones.filter(cot => !cot.responsable_admin_id && cot.estado !== "rechazada").length > 0
+            ? `(${cotizaciones.filter(cot => !cot.responsable_admin_id && cot.estado !== "rechazada").length} sin asignar)`
+            : ""}
         </button>
         <button type="button" onClick={() => setActiveSection("requerimientos")}
           className={`rounded-xl px-4 py-2.5 text-[10px] font-black uppercase tracking-widest transition ${activeSection === "requerimientos" ? "bg-violet-700 text-white shadow-sm" : "border border-slate-200 bg-white text-slate-500 hover:border-slate-300"}`}>
-          Requerimientos personalizados {customRequests.filter(request => request.estado === "pendiente" || request.estado === "en_revision").length > 0
-            ? `(${customRequests.filter(request => request.estado === "pendiente" || request.estado === "en_revision").length})`
+          Requerimientos personalizados {customRequests.filter(request =>
+            ["pendiente", "en_revision", "respondido"].includes(request.estado)
+            && (!request.responsable_admin_id || Number(request.responsable_admin_id) === Number(user?.id))
+          ).length > 0
+            ? `(${customRequests.filter(request =>
+              ["pendiente", "en_revision", "respondido"].includes(request.estado)
+              && (!request.responsable_admin_id || Number(request.responsable_admin_id) === Number(user?.id))
+            ).length})`
             : ""}
         </button>
       </div>
@@ -615,6 +718,20 @@ function AdminCotizacionesContent() {
           </button>
         ))}
       </div>}
+      {activeSection === "cotizaciones" && (
+        <div className="flex flex-wrap gap-2" aria-label="Filtrar por responsable">
+          {([
+            ["sin_asignar", "Sin asignar"],
+            ["mias", "Mis casos"],
+            ["todas", "Todas"],
+          ] as const).map(([value, label]) => (
+            <button key={value} type="button" onClick={() => setFiltroResponsable(value)}
+              className={`rounded-xl px-4 py-2 text-[10px] font-black uppercase tracking-widest transition ${filtroResponsable === value ? "bg-violet-700 text-white" : "border border-slate-200 bg-white text-slate-500 hover:border-violet-300"}`}>
+              {label}{value === "sin_asignar" ? ` (${cotizaciones.filter(c => !c.responsable_admin_id && c.estado !== "rechazada").length})` : ""}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* TABLA */}
       {activeSection === "cotizaciones" && <div className="bg-white rounded-2xl md:rounded-[2.5rem] border border-slate-200 shadow-xl overflow-hidden border-b-8 border-b-[#E31E24]">
@@ -622,16 +739,18 @@ function AdminCotizacionesContent() {
           <div className="flex items-center justify-center h-64">
             <Loader2 className="animate-spin text-[#E31E24]" size={36} />
           </div>
-        ) : cotizaciones.length === 0 ? (
+        ) : quoteRows.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-64 gap-4">
             <FileText size={48} className="text-slate-200" />
-            <p className="text-sm font-black uppercase text-slate-300 italic">Sin cotizaciones {filtro === "todas" ? "" : ESTADO_LABEL[filtro]?.toLowerCase()}s</p>
+            <p className="text-sm font-black uppercase text-slate-300 italic">
+              {filtroResponsable === "sin_asignar" ? "No hay cotizaciones pendientes sin asignar" : "No hay cotizaciones para mostrar"}
+            </p>
           </div>
         ) : (
           <>
             {/* Mobile cards */}
             <div className="md:hidden divide-y divide-slate-50">
-              {cotizaciones.map(c => (
+              {quoteRows.map(c => (
                 <div key={c.id} className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -642,6 +761,19 @@ function AdminCotizacionesContent() {
                       {ESTADO_LABEL[c.estado]}
                     </span>
                   </div>
+                  <CaseAssignment
+                    tipo="cotizacion"
+                    casoId={c.id}
+                    responsableId={c.responsable_admin_id}
+                    responsableNombre={c.responsable_admin_nombre}
+                    historial={c.historial_asignaciones}
+                    administradores={administradores}
+                    usuarioActualId={user?.id}
+                    puedeAsignarse={c.estado !== "rechazada"}
+                    ocupado={assignmentBusyId === `cotizacion-${c.id}`}
+                    onTomar={tomarCaso}
+                    onReasignar={reasignarCaso}
+                  />
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div className="bg-slate-50 rounded-xl p-2.5">
                       <p className="text-[9px] text-slate-400 font-black uppercase">Origen</p>
@@ -662,14 +794,14 @@ function AdminCotizacionesContent() {
                         <button onClick={() => verProforma(c)} disabled={proformaBusyId === c.id} className="flex-1 py-2 text-[10px] font-black uppercase bg-[#0b0f1a] hover:bg-black text-white rounded-xl transition-all flex items-center justify-center gap-1 disabled:opacity-60">
                           {proformaBusyId === c.id ? <Loader2 size={12} className="animate-spin" /> : <Printer size={12} />} Proforma
                         </button>
-                        <button onClick={() => enviarProforma(c)} disabled={proformaBusyId === c.id} className="py-2 px-3 text-[10px] font-black uppercase bg-blue-600 hover:bg-blue-700 text-white rounded-xl transition-all flex items-center justify-center gap-1 disabled:opacity-60" title="Enviar proforma al correo del cliente">
+                        <button onClick={() => enviarProforma(c)} disabled={proformaBusyId === c.id || Number(c.responsable_admin_id) !== Number(user?.id)} className="py-2 px-3 text-[10px] font-black uppercase bg-blue-600 hover:bg-blue-700 text-white rounded-xl transition-all flex items-center justify-center gap-1 disabled:opacity-60" title="Enviar proforma al correo del cliente; requiere ser responsable">
                           <Send size={12} />
                         </button>
                       </>
                     )}
                     {c.estado === "pendiente" && (
                       <>
-                        <button onClick={() => openModal(c, "aprobar")} className="flex-1 py-2 text-[10px] font-black uppercase bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl transition-all flex items-center justify-center gap-1">
+                        <button onClick={() => openModal(c, "aprobar")} disabled={Number(c.responsable_admin_id) !== Number(user?.id)} className="flex-1 py-2 text-[10px] font-black uppercase bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl transition-all flex items-center justify-center gap-1 disabled:opacity-50" title="Toma el caso para poder aprobarlo">
                           <Check size={12} /> Aprobar
                         </button>
                       </>
@@ -681,21 +813,36 @@ function AdminCotizacionesContent() {
 
             {/* Desktop table */}
             <div className="hidden md:block overflow-x-auto">
-              <table className="min-w-[900px] w-full text-left border-collapse">
+              <table className="min-w-[1200px] w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50/60 border-b border-slate-100">
-                    {["#", "Cliente", "Ruta", "Fecha", "Personas", "Tipo Vehículo", "Estado", "Acciones"].map(h => (
+                    {["#", "Cliente", "Responsable", "Ruta", "Fecha", "Personas", "Tipo Vehículo", "Estado", "Acciones"].map(h => (
                       <th key={h} className="px-5 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest whitespace-nowrap">{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
-                  {cotizaciones.map(c => (
+                  {quoteRows.map(c => (
                     <tr key={c.id} className="hover:bg-slate-50/80 transition-colors group">
                       <td className="px-5 py-4 text-xs font-black text-slate-400">#{c.id}</td>
                       <td className="px-5 py-4">
                         <p className="font-black text-slate-900 text-sm">{c.cliente_nombre}</p>
                         <p className="text-[10px] text-slate-400">{c.cliente_email}</p>
+                      </td>
+                      <td className="px-3 py-3">
+                        <CaseAssignment
+                          tipo="cotizacion"
+                          casoId={c.id}
+                          responsableId={c.responsable_admin_id}
+                          responsableNombre={c.responsable_admin_nombre}
+                          historial={c.historial_asignaciones}
+                          administradores={administradores}
+                          usuarioActualId={user?.id}
+                          puedeAsignarse={c.estado !== "rechazada"}
+                          ocupado={assignmentBusyId === `cotizacion-${c.id}`}
+                          onTomar={tomarCaso}
+                          onReasignar={reasignarCaso}
+                        />
                       </td>
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
@@ -734,17 +881,17 @@ function AdminCotizacionesContent() {
                               <button onClick={() => verProforma(c)} disabled={proformaBusyId === c.id} className="p-2 hover:bg-slate-200 bg-slate-100 rounded-xl transition-all text-slate-700 disabled:opacity-60" title="Ver / imprimir proforma">
                                 {proformaBusyId === c.id ? <Loader2 size={15} className="animate-spin" /> : <Printer size={15} />}
                               </button>
-                              <button onClick={() => enviarProforma(c)} disabled={proformaBusyId === c.id} className="p-2 hover:bg-blue-50 rounded-xl transition-all text-blue-600 disabled:opacity-60" title="Enviar proforma al correo del cliente">
+                              <button onClick={() => enviarProforma(c)} disabled={proformaBusyId === c.id || Number(c.responsable_admin_id) !== Number(user?.id)} className="p-2 hover:bg-blue-50 rounded-xl transition-all text-blue-600 disabled:opacity-60" title="Enviar proforma; requiere ser responsable">
                                 <Send size={15} />
                               </button>
                             </>
                           )}
                           {c.estado === "pendiente" && (
                             <>
-                              <button onClick={() => openModal(c, "aprobar")} className="p-2 hover:bg-emerald-50 text-emerald-600 rounded-xl transition-all" title="Aprobar">
+                              <button onClick={() => openModal(c, "aprobar")} disabled={Number(c.responsable_admin_id) !== Number(user?.id)} className="p-2 hover:bg-emerald-50 text-emerald-600 rounded-xl transition-all disabled:opacity-40" title="Toma el caso para aprobar">
                                 <Check size={15} />
                               </button>
-                              <button onClick={() => openModal(c, "rechazar")} className="p-2 hover:bg-red-50 text-red-500 rounded-xl transition-all" title="Rechazar">
+                              <button onClick={() => openModal(c, "rechazar")} disabled={Number(c.responsable_admin_id) !== Number(user?.id)} className="p-2 hover:bg-red-50 text-red-500 rounded-xl transition-all disabled:opacity-40" title="Toma el caso para rechazar">
                                 <X size={15} />
                               </button>
                             </>
@@ -766,16 +913,30 @@ function AdminCotizacionesContent() {
             <h2 className="text-sm font-black text-violet-950">Solicitudes que requieren coordinación especial</h2>
             <p className="mt-1 text-xs leading-relaxed text-violet-800">Revisa la necesidad completa y marca los grupos que puedes atender. La proforma, el pago y el despacho cubrirán solo los grupos incluidos.</p>
           </div>
+          <div className="flex flex-wrap gap-2" aria-label="Filtrar por responsable">
+            {([
+              ["sin_asignar", "Sin asignar"],
+              ["mias", "Mis casos"],
+              ["todas", "Todas"],
+            ] as const).map(([value, label]) => (
+              <button key={value} type="button" onClick={() => setFiltroResponsable(value)}
+                className={`rounded-xl px-4 py-2 text-[10px] font-black uppercase tracking-widest transition ${filtroResponsable === value ? "bg-violet-700 text-white" : "border border-slate-200 bg-white text-slate-500 hover:border-violet-300"}`}>
+                {label}{value === "sin_asignar" ? ` (${customRequests.filter(request => !request.responsable_admin_id && !["cerrado", "rechazado"].includes(request.estado)).length})` : ""}
+              </button>
+            ))}
+          </div>
           {loading ? (
             <div className="flex h-48 items-center justify-center rounded-2xl border border-slate-200 bg-white">
               <Loader2 className="animate-spin text-violet-700" size={32} />
             </div>
-          ) : customRequests.length === 0 ? (
+          ) : requestRows.length === 0 ? (
             <div className="flex h-48 flex-col items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white text-slate-400">
               <FileText size={36} className="text-slate-200" />
-              <p className="text-xs font-black uppercase tracking-widest">No hay requerimientos personalizados</p>
+              <p className="text-xs font-black uppercase tracking-widest">
+                {filtroResponsable === "sin_asignar" ? "No hay requerimientos sin asignar" : "No hay requerimientos para mostrar"}
+              </p>
             </div>
-          ) : customRequests.map(request => (
+          ) : requestRows.map(request => (
             <article key={request.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 p-4 sm:p-5">
                 <div>
@@ -805,6 +966,21 @@ function AdminCotizacionesContent() {
                   } as Record<string, string>)[request.estado] || request.estado}
                 </span>
               </div>
+              <div className="px-4 pt-4 sm:px-5">
+                <CaseAssignment
+                  tipo="requerimiento"
+                  casoId={request.id}
+                  responsableId={request.responsable_admin_id}
+                  responsableNombre={request.responsable_admin_nombre}
+                  historial={request.historial_asignaciones}
+                  administradores={administradores}
+                  usuarioActualId={user?.id}
+                  puedeAsignarse={!["cerrado", "rechazado"].includes(request.estado)}
+                  ocupado={assignmentBusyId === `requerimiento-${request.id}`}
+                  onTomar={tomarCaso}
+                  onReasignar={reasignarCaso}
+                />
+              </div>
               <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
                 {(request.service_groups?.length ? request.service_groups : [{
                   cantidad_vehiculos: request.cantidad_vehiculos,
@@ -825,7 +1001,7 @@ function AdminCotizacionesContent() {
                       <p className="text-[9px] font-black uppercase tracking-widest text-violet-700">Grupo {groupIndex + 1}</p>
                       <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700">
                         <input type="checkbox" checked={customServiceGroups[request.id]?.[groupIndex]?.incluido_en_propuesta !== false}
-                          disabled={Boolean(request.reserva_id)}
+                          disabled={Boolean(request.reserva_id) || Number(request.responsable_admin_id) !== Number(user?.id)}
                           onChange={event => updateCustomServiceGroup(request, groupIndex, { incluido_en_propuesta: event.target.checked })}
                           className="accent-violet-700" />
                         Incluir en la propuesta
@@ -844,19 +1020,19 @@ function AdminCotizacionesContent() {
                     </p>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
                       <label className="text-[9px] font-black uppercase tracking-widest text-slate-500">Tipo solicitado
-                        <input maxLength={100} disabled={Boolean(request.reserva_id)}
+                        <input maxLength={100} disabled={Boolean(request.reserva_id) || Number(request.responsable_admin_id) !== Number(user?.id)}
                           value={customServiceGroups[request.id]?.[groupIndex]?.tipo_vehiculo ?? group.tipo_vehiculo ?? ""}
                           onChange={event => updateCustomServiceGroup(request, groupIndex, { tipo_vehiculo: event.target.value })}
                           className={`${INPUT_CLS} mt-1`} />
                       </label>
                       <label className="text-[9px] font-black uppercase tracking-widest text-slate-500">Fecha de servicio
-                        <input type="date" disabled={Boolean(request.reserva_id)}
+                        <input type="date" disabled={Boolean(request.reserva_id) || Number(request.responsable_admin_id) !== Number(user?.id)}
                           value={customServiceGroups[request.id]?.[groupIndex]?.fecha_servicio ?? group.fecha_servicio?.slice(0, 10) ?? ""}
                           onChange={event => updateCustomServiceGroup(request, groupIndex, { fecha_servicio: event.target.value || null })}
                           className={`${INPUT_CLS} mt-1`} />
                       </label>
                       <label className="text-[9px] font-black uppercase tracking-widest text-slate-500">Pasajeros por unidad
-                        <input type="number" min="1" disabled={Boolean(request.reserva_id)}
+                        <input type="number" min="1" disabled={Boolean(request.reserva_id) || Number(request.responsable_admin_id) !== Number(user?.id)}
                           value={customServiceGroups[request.id]?.[groupIndex]?.pasajeros_por_vehiculo ?? group.pasajeros_por_vehiculo ?? ""}
                           onChange={event => updateCustomServiceGroup(request, groupIndex, {
                             pasajeros_por_vehiculo: event.target.value ? Number(event.target.value) : null,
@@ -864,13 +1040,13 @@ function AdminCotizacionesContent() {
                           className={`${INPUT_CLS} mt-1`} />
                       </label>
                       <label className="text-[9px] font-black uppercase tracking-widest text-slate-500">Origen
-                        <input maxLength={300} disabled={Boolean(request.reserva_id)}
+                        <input maxLength={300} disabled={Boolean(request.reserva_id) || Number(request.responsable_admin_id) !== Number(user?.id)}
                           value={customServiceGroups[request.id]?.[groupIndex]?.origen ?? group.origen ?? ""}
                           onChange={event => updateCustomServiceGroup(request, groupIndex, { origen: event.target.value })}
                           className={`${INPUT_CLS} mt-1`} />
                       </label>
                       <label className="text-[9px] font-black uppercase tracking-widest text-slate-500">Destino
-                        <input maxLength={300} disabled={Boolean(request.reserva_id)}
+                        <input maxLength={300} disabled={Boolean(request.reserva_id) || Number(request.responsable_admin_id) !== Number(user?.id)}
                           value={customServiceGroups[request.id]?.[groupIndex]?.destino ?? group.destino ?? ""}
                           onChange={event => updateCustomServiceGroup(request, groupIndex, { destino: event.target.value })}
                           className={`${INPUT_CLS} mt-1`} />
@@ -889,7 +1065,7 @@ function AdminCotizacionesContent() {
                     {group.simultaneo && <p className="mt-1 text-[10px] font-black text-violet-700">Operación simultánea solicitada</p>}
                     <label className="mt-3 block max-w-xs text-[9px] font-black uppercase tracking-widest text-slate-500">
                       Precio total del grupo ($)
-                      <input type="number" min="0.01" step="0.01" disabled={Boolean(request.reserva_id) || customServiceGroups[request.id]?.[groupIndex]?.incluido_en_propuesta === false}
+                      <input type="number" min="0.01" step="0.01" disabled={Boolean(request.reserva_id) || Number(request.responsable_admin_id) !== Number(user?.id) || customServiceGroups[request.id]?.[groupIndex]?.incluido_en_propuesta === false}
                         value={customGroupPrices[request.id]?.[groupIndex] ?? (group.precio_total == null ? "" : String(group.precio_total))}
                         onChange={event => setCustomGroupPrices(current => {
                           const base = request.service_groups?.length
@@ -905,7 +1081,7 @@ function AdminCotizacionesContent() {
                     {customServiceGroups[request.id]?.[groupIndex]?.incluido_en_propuesta === false && (
                       <label className="mt-3 block max-w-xl text-[9px] font-black uppercase tracking-widest text-slate-500">
                         Motivo (opcional)
-                        <input maxLength={500} disabled={Boolean(request.reserva_id)}
+                        <input maxLength={500} disabled={Boolean(request.reserva_id) || Number(request.responsable_admin_id) !== Number(user?.id)}
                           value={customServiceGroups[request.id]?.[groupIndex]?.motivo_no_inclusion ?? ""}
                           onChange={event => updateCustomServiceGroup(request, groupIndex, { motivo_no_inclusion: event.target.value })}
                           placeholder="Ej: No contamos con disponibilidad para estas fechas"
@@ -927,7 +1103,7 @@ function AdminCotizacionesContent() {
                     <div>
                       <label htmlFor={`custom-status-${request.id}`} className="mb-1.5 block text-[9px] font-black uppercase tracking-widest text-slate-500">Estado de seguimiento</label>
                       <select id={`custom-status-${request.id}`} value={customStatuses[request.id] || request.estado}
-                        disabled={Boolean(request.reserva_id)}
+                        disabled={Boolean(request.reserva_id) || Number(request.responsable_admin_id) !== Number(user?.id)}
                         onChange={event => setCustomStatuses(current => ({ ...current, [request.id]: event.target.value }))}
                         className={INPUT_CLS}>
                         <option value="pendiente">Pendiente</option>
@@ -949,7 +1125,7 @@ function AdminCotizacionesContent() {
                     <div>
                       <label htmlFor={`custom-response-${request.id}`} className="mb-1.5 block text-[9px] font-black uppercase tracking-widest text-slate-500">Respuesta visible para el cliente</label>
                       <textarea id={`custom-response-${request.id}`} rows={3} maxLength={5000}
-                        disabled={Boolean(request.reserva_id)}
+                        disabled={Boolean(request.reserva_id) || Number(request.responsable_admin_id) !== Number(user?.id)}
                         value={customResponses[request.id] ?? request.respuesta_admin ?? ""}
                         onChange={event => setCustomResponses(current => ({ ...current, [request.id]: event.target.value }))}
                         placeholder="Indica disponibilidad, preguntas para aclarar o próximos pasos para preparar una propuesta."
@@ -957,19 +1133,19 @@ function AdminCotizacionesContent() {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => void saveCustomRequest(request, "send_response")} disabled={savingCustomId === request.id || Boolean(request.reserva_id) || !(customResponses[request.id] ?? request.respuesta_admin ?? "").trim()}
+                    <button type="button" onClick={() => void saveCustomRequest(request, "send_response")} disabled={savingCustomId === request.id || Boolean(request.reserva_id) || Number(request.responsable_admin_id) !== Number(user?.id) || !(customResponses[request.id] ?? request.respuesta_admin ?? "").trim()}
                       className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 py-2.5 text-[10px] font-black uppercase tracking-widest text-white transition hover:bg-violet-900 disabled:opacity-60">
                       {savingCustomId === request.id ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                       Enviar respuesta
                     </button>
-                    <button type="button" onClick={() => void saveCustomRequest(request, "send_proposal")} disabled={savingCustomId === request.id || Boolean(request.reserva_id) || !canSendCustomProposal(request)}
+                    <button type="button" onClick={() => void saveCustomRequest(request, "send_proposal")} disabled={savingCustomId === request.id || Boolean(request.reserva_id) || Number(request.responsable_admin_id) !== Number(user?.id) || !canSendCustomProposal(request)}
                       title="Enviar al cliente el precio y la proforma"
                       className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#E31E24] px-4 py-2.5 text-[10px] font-black uppercase tracking-widest text-white transition hover:bg-red-700 disabled:opacity-60">
                       {savingCustomId === request.id ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />}
                       Enviar
                     </button>
                     <button type="button" onClick={() => void saveCustomRequest(request, "update_status")}
-                      disabled={savingCustomId === request.id || Boolean(request.reserva_id) || (customStatuses[request.id] || request.estado) === request.estado}
+                      disabled={savingCustomId === request.id || Boolean(request.reserva_id) || Number(request.responsable_admin_id) !== Number(user?.id) || (customStatuses[request.id] || request.estado) === request.estado}
                       className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-[10px] font-black uppercase tracking-widest text-slate-700 transition hover:bg-slate-50 disabled:opacity-60">
                       Guardar estado
                     </button>
@@ -1164,7 +1340,7 @@ function AdminCotizacionesContent() {
                     />
                   </div>
                   {err && <p className="text-red-600 text-xs font-bold">{err}</p>}
-                  <button onClick={handleAprobar} disabled={saving || !precioFinal}
+                  <button onClick={handleAprobar} disabled={saving || !precioFinal || Number(selected.responsable_admin_id) !== Number(user?.id)}
                     className="w-full py-3.5 bg-emerald-500 hover:bg-emerald-600 text-white font-black text-xs uppercase tracking-widest rounded-2xl transition-all flex items-center justify-center gap-2 disabled:opacity-60">
                     {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
                     Confirmar Aprobación
@@ -1185,7 +1361,7 @@ function AdminCotizacionesContent() {
                     />
                   </div>
                   {err && <p className="text-red-600 text-xs font-bold">{err}</p>}
-                  <button onClick={handleRechazar} disabled={saving}
+                  <button onClick={handleRechazar} disabled={saving || Number(selected.responsable_admin_id) !== Number(user?.id)}
                     className="w-full py-3.5 bg-[#E31E24] hover:bg-red-700 text-white font-black text-xs uppercase tracking-widest rounded-2xl transition-all flex items-center justify-center gap-2 disabled:opacity-60">
                     {saving ? <Loader2 size={16} className="animate-spin" /> : <X size={16} />}
                     Confirmar Rechazo
@@ -1195,10 +1371,10 @@ function AdminCotizacionesContent() {
 
               {modalMode === "view" && selected.estado === "pendiente" && (
                 <div className="grid grid-cols-2 gap-2 pt-2">
-                  <button onClick={() => setModalMode("aprobar")} className="py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-black text-[10px] uppercase rounded-2xl transition-all flex items-center justify-center gap-1">
+                  <button onClick={() => setModalMode("aprobar")} disabled={Number(selected.responsable_admin_id) !== Number(user?.id)} className="py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-black text-[10px] uppercase rounded-2xl transition-all flex items-center justify-center gap-1 disabled:opacity-50">
                     <Check size={14} /> Aprobar
                   </button>
-                  <button onClick={() => setModalMode("rechazar")} className="py-3 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-black text-[10px] uppercase rounded-2xl transition-all flex items-center justify-center gap-1">
+                  <button onClick={() => setModalMode("rechazar")} disabled={Number(selected.responsable_admin_id) !== Number(user?.id)} className="py-3 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-black text-[10px] uppercase rounded-2xl transition-all flex items-center justify-center gap-1 disabled:opacity-50">
                     <X size={14} /> Rechazar
                   </button>
                 </div>

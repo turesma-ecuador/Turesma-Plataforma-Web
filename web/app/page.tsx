@@ -31,6 +31,7 @@ import {
   VolumeX
 } from "lucide-react";
 import { LanguageSwitcher, LocalizedContent } from "../lib/i18n";
+import { TURESMA_WHATSAPP_NUMBER } from "../lib/company-contact";
 
 type VehiculoPublico = {
   id: number;
@@ -109,7 +110,7 @@ const PROXYABLE_MEDIA_PATH = /^\/uploads\/(?:videos\/[A-Za-z0-9][A-Za-z0-9._-]*\
 
 // Número oficial de la empresa (formato internacional sin +). Cambiarlo aquí
 // actualiza el botón flotante, el CTA del hero y el pie de página a la vez.
-const TELEFONO_EMPRESA = "593993570061";
+const TELEFONO_EMPRESA = TURESMA_WHATSAPP_NUMBER;
 const TELEFONO_EMPRESA_DISPLAY = "+593 99 357 0061";
 
 const IMAGEN_FALLBACK = "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?q=80&w=800&auto=format&fit=crop";

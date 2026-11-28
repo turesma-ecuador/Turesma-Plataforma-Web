@@ -4,6 +4,7 @@ import "./globals.css";
 import { ConfirmProvider } from "../components/confirm-dialog";
 import { SessionActivityMonitor } from "../components/session-activity-monitor";
 import { LocaleProvider } from "../lib/i18n";
+import { TURESMA_WHATSAPP_NUMBER } from "../lib/company-contact";
 
 const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://turesma.com").replace(/\/+$/, "");
 
@@ -71,7 +72,7 @@ export default function RootLayout({
               "@type": "LocalBusiness",
               name: "Turesma S.A.",
               description: "Servicios de transporte turístico, ejecutivo y empresarial desde Manta, Ecuador.",
-              telephone: "+593993570061",
+              telephone: `+${TURESMA_WHATSAPP_NUMBER}`,
               email: "turesmasa@hotmail.com",
               address: {
                 "@type": "PostalAddress",

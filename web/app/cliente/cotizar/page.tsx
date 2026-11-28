@@ -20,6 +20,8 @@ import { formatLocalizedDate, LocalizedContent, useLocale } from "../../../lib/i
 import { ClientGuidedTour } from "../_components/client-guided-tour";
 import { ItineraryMapPicker } from "../../../components/itinerary-map-picker";
 import type { ItineraryDestination } from "../../../components/itinerary-map-picker";
+import { WhatsAppButton } from "../../../components/whatsapp-button";
+import { TURESMA_WHATSAPP_NUMBER } from "../../../lib/company-contact";
 
 const API = API_BASE_URL;
 
@@ -36,6 +38,7 @@ type Cotizacion = {
   respuesta_admin?: string | null; reserva_id?: number | null; creado_en: string;
   vehiculo_placa?: string | null; vehiculo_modelo?: string | null;
   num_viajes?: number | null; distancia_km?: number | null; precio_desglose?: any;
+  responsable_admin_id?: number | null; responsable_admin_nombre?: string | null;
 };
 type CustomServiceGroup = {
   cantidad_vehiculos: string;
@@ -1466,6 +1469,19 @@ export default function ClienteCotizarPage() {
                           <div><p className="text-[9px] font-black uppercase tracking-widest text-emerald-600">Precio acordado</p><p className="text-xl font-black text-emerald-700">${Number(cot.precio_final).toFixed(2)}</p></div></div>
                       )}
                       {cot.respuesta_admin && <div className={`rounded-xl p-4 border ${info.bg}`}><p className={`text-[9px] font-black uppercase tracking-widest mb-1 ${info.color}`}>Respuesta de Turesma</p><p data-no-translate className="text-sm text-slate-700">{cot.respuesta_admin}</p></div>}
+                      {cot.responsable_admin_nombre && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                          <p className="text-xs font-semibold text-emerald-900">
+                            Tu contacto de Turesma: <strong>{cot.responsable_admin_nombre}</strong>
+                          </p>
+                          <WhatsAppButton
+                            telefono={TURESMA_WHATSAPP_NUMBER}
+                            variant="full"
+                            title="Contactar a Turesma por tu cotización"
+                            mensaje={`Hola Turesma, necesito ayuda con mi cotización #${cot.id}. Mi administrador responsable es ${cot.responsable_admin_nombre}.`}
+                          />
+                        </div>
+                      )}
                       {esperaRespuestaCliente && (
                         <div className="space-y-3 rounded-xl border border-blue-200 bg-blue-50 p-4">
                           <div>

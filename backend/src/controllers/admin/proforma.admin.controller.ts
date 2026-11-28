@@ -1,5 +1,6 @@
 export {};
 
+const pool = require("../../config/db");
 const { enviarCorreo } = require("../../config/mailer");
 const { buildProformaData, generarProformaPDF } = require("../../config/proforma");
 
@@ -25,6 +26,18 @@ const enviarProformaCotizacion = async (req: any, res: any) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "ID inválido" });
   try {
+    const assignment = await pool.query(
+      "SELECT responsable_admin_id FROM cotizaciones WHERE id = $1",
+      [id]
+    );
+    if (!assignment.rowCount) return res.status(404).json({ error: "Cotización no encontrada" });
+    if (Number(assignment.rows[0].responsable_admin_id) !== Number(req.user?.id)) {
+      return res.status(409).json({
+        error: assignment.rows[0].responsable_admin_id
+          ? "Esta cotización está asignada a otra persona. Solicita que te la reasignen."
+          : "Toma la cotización desde la cola antes de enviar la proforma.",
+      });
+    }
     const d = await buildProformaData(id);
     if (!d) return res.status(404).json({ error: "Cotización no encontrada" });
     if (!d.cliente.email) return res.status(400).json({ error: "El cliente no tiene correo registrado" });

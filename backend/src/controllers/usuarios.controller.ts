@@ -388,6 +388,8 @@ const listarMisReservas = async (req: any, res: any) => {
          r.monto_pagado,
          r.estado_pago,
          r.link_pago,
+         r.responsable_admin_id,
+         responsable.nombre AS responsable_admin_nombre,
          r.fecha_regreso,
          r.hora_regreso,
          r.fecha_creacion AS creado_en,
@@ -454,6 +456,7 @@ const listarMisReservas = async (req: any, res: any) => {
        LEFT JOIN tours t ON t.id = r.tour_id
        LEFT JOIN vehiculos v ON v.id = r.vehiculo_id
        LEFT JOIN usuarios uc ON uc.id = r.conductor_id
+       LEFT JOIN usuarios responsable ON responsable.id = r.responsable_admin_id
        LEFT JOIN cotizaciones co ON co.reserva_id = r.id
        WHERE r.usuario_id = $1
        ORDER BY r.fecha_creacion DESC, r.id DESC`,

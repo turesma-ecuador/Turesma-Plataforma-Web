@@ -1,7 +1,7 @@
 export {};
 
 const pool = require("../config/db");
-const { crearNotificacion, notificarAdmins } = require("../config/notificaciones");
+const { crearNotificacion } = require("../config/notificaciones");
 const { buildProformaDataRequerimiento, generarProformaPDF } = require("../config/proforma");
 const { prepararDespachoRequerimiento } = require("../config/requerimientosDespacho");
 const {
@@ -154,7 +154,6 @@ const crearRequerimiento = async (req: any, res: any) => {
       ]
     );
     const requerimiento = result.rows[0];
-    await notificarAdmins(usuarioId, `Nuevo requerimiento personalizado #${requerimiento.id}`, "requerimiento", requerimiento.id);
     return res.status(201).json(requerimiento);
   } catch (error) {
     console.error("Error creando requerimiento personalizado:", error);
@@ -172,6 +171,7 @@ const listarMisRequerimientos = async (req: any, res: any) => {
       `SELECT r.id, r.organizacion, r.cantidad_vehiculos, r.tipo_vehiculo, r.pasajeros_por_vehiculo, r.service_groups,
               r.fecha_servicio, r.fecha_fin, r.hora_salida, r.origen, r.destino, r.detalles, r.estado,
               r.precio_final, r.reserva_id, r.respuesta_admin, r.estado_despacho,
+              r.responsable_admin_id, responsable.nombre AS responsable_admin_nombre,
               r.aceptado_en,
               b.estado_pago AS reserva_estado_pago,
               COALESCE((
@@ -189,6 +189,7 @@ const listarMisRequerimientos = async (req: any, res: any) => {
               ), '[]'::json) AS unidades_despacho,
               r.creado_en, r.actualizado_en
        FROM requerimientos_personalizados r
+       LEFT JOIN usuarios responsable ON responsable.id = r.responsable_admin_id
        LEFT JOIN reservas b ON b.id = r.reserva_id
        WHERE r.usuario_id = $1
        ORDER BY r.creado_en DESC
@@ -205,9 +206,24 @@ const listarMisRequerimientos = async (req: any, res: any) => {
 const listarRequerimientosAdmin = async (_req: any, res: any) => {
   try {
     const result = await pool.query(
-      `SELECT r.*, u.nombre AS cliente_nombre, u.email AS cliente_email, u.telefono AS cliente_telefono
+      `SELECT r.*, u.nombre AS cliente_nombre, u.email AS cliente_email, u.telefono AS cliente_telefono,
+              responsable.nombre AS responsable_admin_nombre,
+              COALESCE((
+                SELECT json_agg(json_build_object(
+                  'actor_nombre', actor.nombre,
+                  'admin_anterior_nombre', anterior.nombre,
+                  'admin_nuevo_nombre', nuevo.nombre,
+                  'creado_en', ah.creado_en
+                ) ORDER BY ah.creado_en DESC, ah.id DESC)
+                FROM asignaciones_comerciales_historial ah
+                LEFT JOIN usuarios actor ON actor.id = ah.actor_admin_id
+                LEFT JOIN usuarios anterior ON anterior.id = ah.admin_anterior_id
+                LEFT JOIN usuarios nuevo ON nuevo.id = ah.admin_nuevo_id
+                WHERE ah.requerimiento_id = r.id
+              ), '[]'::json) AS historial_asignaciones
        FROM requerimientos_personalizados r
        JOIN usuarios u ON u.id = r.usuario_id
+       LEFT JOIN usuarios responsable ON responsable.id = r.responsable_admin_id
        ORDER BY CASE WHEN r.estado IN ('pendiente', 'en_revision') THEN 0 ELSE 1 END,
                 r.creado_en DESC
        LIMIT 300`
@@ -262,6 +278,14 @@ const actualizarRequerimientoAdmin = async (req: any, res: any) => {
     if (current.reserva_id) {
       await client.query("ROLLBACK");
       return res.status(409).json({ error: "La propuesta ya fue aceptada y no puede modificarse" });
+    }
+    if (Number(current.responsable_admin_id) !== usuarioAdminId) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        error: current.responsable_admin_id
+          ? "Este requerimiento está asignado a otra persona. Solicita que te lo reasignen."
+          : "Este requerimiento todavía no tiene responsable. Tómalo desde la cola antes de gestionarlo.",
+      });
     }
 
     const groups = Array.isArray(current.service_groups) ? current.service_groups : [];
@@ -500,8 +524,9 @@ const aceptarPropuestaRequerimiento = async (req: any, res: any) => {
     const reservation = await client.query(
       `INSERT INTO reservas
          (usuario_id, fecha_reserva, fecha_fin, fecha_regreso, num_personas, total, estado,
-          origen, destino, tipo_vehiculo, notas, monto_pagado, estado_pago, fecha_servicio, fecha_salida)
-       VALUES ($1, $2, $3, $3, $4, $5, 'pendiente_pago', $6, $7, 'Varios', $8, 0, 'pendiente', $9, $10::timestamp)
+          origen, destino, tipo_vehiculo, notas, monto_pagado, estado_pago, fecha_servicio, fecha_salida,
+          responsable_admin_id)
+       VALUES ($1, $2, $3, $3, $4, $5, 'pendiente_pago', $6, $7, 'Varios', $8, 0, 'pendiente', $9, $10::timestamp, $11)
        RETURNING id`,
       [
         usuarioId,
@@ -514,6 +539,7 @@ const aceptarPropuestaRequerimiento = async (req: any, res: any) => {
         notas,
         fechaServicio,
         salida,
+        request.responsable_admin_id,
       ]
     );
     const reservaId = Number(reservation.rows[0].id);
@@ -526,7 +552,16 @@ const aceptarPropuestaRequerimiento = async (req: any, res: any) => {
       [reservaId, requerimientoId]
     );
     await client.query("COMMIT");
-    await notificarAdmins(usuarioId, `El cliente aceptó la propuesta del requerimiento personalizado #${requerimientoId}. Reserva #${reservaId} pendiente de pago.`, "reserva", reservaId);
+    if (request.responsable_admin_id) {
+      await crearNotificacion(
+        usuarioId,
+        Number(request.responsable_admin_id),
+        `El cliente aceptó la propuesta del requerimiento #${requerimientoId}. Reserva #${reservaId} pendiente de pago.`,
+        reservaId,
+        "reserva",
+        reservaId
+      );
+    }
     return res.status(201).json({
       message: "Propuesta aceptada. Continúa con el pago del servicio completo.",
       reserva_id: reservaId,

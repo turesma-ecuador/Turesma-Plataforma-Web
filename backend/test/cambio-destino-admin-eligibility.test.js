@@ -38,7 +38,7 @@ require.cache[notificationsModule] = {
   id: notificationsModule,
   filename: notificationsModule,
   loaded: true,
-  exports: { crearNotificacion: async () => {}, notificarAdmins: async () => {} },
+  exports: { crearNotificacion: async () => {}, notificarAdmins: async () => {}, notificarAdminsPorReserva: async () => {} },
   children: [],
   paths: [],
 };

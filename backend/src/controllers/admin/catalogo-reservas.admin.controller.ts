@@ -443,12 +443,15 @@ const listarReservas = async (req, res) => {
          ${destinoLngSelect},
          u.nombre AS cliente_nombre,
          u.email AS cliente_email,
+         r.responsable_admin_id,
+         responsable.nombre AS responsable_admin_nombre,
          t.titulo AS tour_titulo,
          v.placa AS vehiculo_placa,
          v.modelo AS vehiculo_modelo,
          uc.nombre AS conductor_nombre
        FROM reservas r
        INNER JOIN usuarios u ON u.id = r.usuario_id
+       LEFT JOIN usuarios responsable ON responsable.id = r.responsable_admin_id
       LEFT JOIN tours t ON t.id = r.tour_id
        LEFT JOIN vehiculos v ON v.id = r.vehiculo_id
        LEFT JOIN conductores c ON c.id = r.conductor_id

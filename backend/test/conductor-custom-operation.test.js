@@ -112,6 +112,7 @@ installMock("../dist/config/db", pool);
 installMock("../dist/config/notificaciones", {
   async crearNotificacion(...args) { state.notifications.push(args); },
   async notificarAdmins(...args) { state.adminNotifications.push(args); },
+  async notificarAdminsPorReserva(...args) { state.adminNotifications.push(args); },
 });
 installMock("../dist/config/reservaMailer", {
   async notificarClienteReserva(...args) { state.reservationNotifications.push(args); },

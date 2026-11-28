@@ -407,16 +407,26 @@ const getAlertasInteligentes = async (_req, res) => {
   }
 };
 
-// Contadores livianos para los badges del sidebar del admin: cuántas
-// cotizaciones esperan respuesta del admin (turno = 'admin') y cuántos
-// comprobantes de pago están sin revisar. Se consulta aparte de
+// Contadores livianos para los badges del sidebar: casos comerciales sin
+// asignar o asignados al usuario actual, además de pagos y verificaciones.
+// Se consulta aparte de
 // buildDashboardData() (que hace muchas más queries) porque el sidebar
 // lo sondea con frecuencia en todas las pantallas del panel.
-const getBadgesSidebar = async (_req, res) => {
+const getBadgesSidebar = async (req, res) => {
   try {
     const [cotizaciones, pagos, verificaciones, matriculas] = await Promise.all([
       safeCount(
-        `SELECT COUNT(*) AS total FROM cotizaciones WHERE turno = 'admin' AND estado NOT IN ('aprobada', 'rechazada')`
+        `SELECT
+           (SELECT COUNT(*) FROM cotizaciones
+            WHERE turno = 'admin'
+              AND estado NOT IN ('aprobada', 'rechazada')
+              AND (responsable_admin_id IS NULL OR responsable_admin_id = $1))
+           +
+           (SELECT COUNT(*) FROM requerimientos_personalizados
+            WHERE estado IN ('pendiente', 'en_revision', 'respondido')
+              AND (responsable_admin_id IS NULL OR responsable_admin_id = $1))
+           AS total`,
+        [req.user?.id]
       ),
       safeCount(`SELECT COUNT(*) AS total FROM pagos_reserva WHERE estado = 'pendiente'`),
       safeCount(`SELECT COUNT(*) AS total FROM usuarios WHERE LOWER(rol) = 'cliente' AND estado_verificacion = 'pendiente'`),

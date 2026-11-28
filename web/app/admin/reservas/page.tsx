@@ -49,6 +49,8 @@ type Reserva = {
   creado_en: string;
   cliente_nombre: string | null;
   cliente_email: string | null;
+  responsable_admin_id?: number | null;
+  responsable_admin_nombre?: string | null;
   vehiculo_placa: string | null;
   vehiculo_modelo: string | null;
   conductor_nombre: string | null;
@@ -1035,6 +1037,7 @@ export default function AdminReservasPage() {
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-slate-800 truncate">{r.cliente_nombre || `Usuario #${r.usuario_id}`}</p>
                     <p className="text-[11px] text-slate-400 truncate">{r.cliente_email || ""}</p>
+                    <p className="text-[10px] font-semibold text-violet-700">Responsable: {r.responsable_admin_nombre || "Sin asignar"}</p>
                   </div>
                 </div>
                 {(r.origen || r.destino) && (
@@ -1105,6 +1108,7 @@ export default function AdminReservasPage() {
                         <div className="min-w-0">
                           <p className="line-clamp-2 break-words text-[11px] font-black leading-tight text-slate-700" title={r.cliente_nombre || `Usuario #${r.usuario_id}`}>{r.cliente_nombre || `Usuario #${r.usuario_id}`}</p>
                           <p className="truncate text-[10px] text-slate-400" title={r.cliente_email || ""}>{r.cliente_email || ""}</p>
+                          <p className="truncate text-[10px] font-semibold text-violet-700" title={`Responsable: ${r.responsable_admin_nombre || "Sin asignar"}`}>Resp.: {r.responsable_admin_nombre || "Sin asignar"}</p>
                         </div>
                       </div>
                     </td>

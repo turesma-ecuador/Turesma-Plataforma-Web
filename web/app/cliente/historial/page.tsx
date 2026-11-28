@@ -14,6 +14,7 @@ import { getAuthHeaders, getStoredToken, handleUnauthorized } from "../../../lib
 import { useClienteGuard } from "../../../lib/use-cliente-guard";
 import { useAutoRefresh } from "../../../lib/use-auto-refresh";
 import { WhatsAppButton } from "../../../components/whatsapp-button";
+import { TURESMA_WHATSAPP_NUMBER } from "../../../lib/company-contact";
 import { descargarArchivo } from "../../../lib/download";
 import { formatLocalizedDate, LocalizedContent, useLocale } from "../../../lib/i18n";
 
@@ -49,6 +50,7 @@ type Reserva = {
   origen?: string | null; destino?: string | null; num_personas: number; total: number;
   vehiculo_placa?: string | null; vehiculo_modelo?: string | null;
   vehiculo_imagen_url?: string | null;
+  responsable_admin_id?: number | null; responsable_admin_nombre?: string | null;
   conductor_nombre?: string | null; conductor_telefono?: string | null;
   operaciones?: {
     id: number;
@@ -651,6 +653,17 @@ export default function ClienteHistorialPage() {
                   </div>
                   <span className={`flex-shrink-0 text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full border ${est.cls}`}>{est.label}</span>
                 </div>
+                {r.responsable_admin_nombre && <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                  <p className="text-xs font-semibold text-emerald-900">
+                    Tu contacto de Turesma: <strong>{r.responsable_admin_nombre}</strong>
+                  </p>
+                  <WhatsAppButton
+                    telefono={TURESMA_WHATSAPP_NUMBER}
+                    variant="full"
+                    title="Contactar a Turesma por tu reserva"
+                    mensaje={`Hola Turesma, necesito ayuda con mi reserva #${r.id}. Mi administrador responsable es ${r.responsable_admin_nombre}.`}
+                  />
+                </div>}
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
                   <div className="bg-slate-50 rounded-xl p-2.5"><p className="text-[8px] font-black uppercase tracking-widest text-slate-400">Fecha</p><p className="font-bold text-slate-700">{formatLocalizedDate(primaryOperation?.fecha_programada || r.fecha_reserva, language)}{primaryOperation?.hora_inicio ? ` · ${primaryOperation.hora_inicio.slice(0, 5)}` : ""}{r.operaciones?.length ? "" : r.fecha_fin && r.fecha_fin !== r.fecha_reserva ? ` → ${formatLocalizedDate(r.fecha_fin, language)}` : ""}{!r.operaciones?.length && r.fecha_regreso ? ` · Regreso: ${formatLocalizedDate(r.fecha_regreso, language)}${r.hora_regreso ? ` ${r.hora_regreso}` : ""}` : ""}</p></div>

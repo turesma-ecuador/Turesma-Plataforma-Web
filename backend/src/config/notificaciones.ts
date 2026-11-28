@@ -51,6 +51,43 @@ const notificarAdmins = async (
   }
 };
 
+const notificarAdminsPorReserva = async (
+  senderId: number | null | undefined,
+  mensaje: string,
+  linkType: LinkType = "reserva",
+  linkId: number | null = null,
+  reservaId: number | null = linkType === "reserva" ? linkId : null,
+  englishMessage: string | null = null
+) => {
+  const parsedReservationId = Number(reservaId);
+  if (!Number.isInteger(parsedReservationId) || parsedReservationId <= 0) {
+    return notificarAdmins(senderId, mensaje, linkType, linkId);
+  }
+  try {
+    const assigned = await pool.query(
+      `SELECT r.responsable_admin_id, u.id AS active_responsable_admin_id
+       FROM reservas r
+       LEFT JOIN usuarios u
+         ON u.id = r.responsable_admin_id
+        AND u.activo = true
+        AND u.rol IN ('admin', 'operativo')
+       WHERE r.id = $1`,
+      [parsedReservationId]
+    );
+    const recipientId = Number(assigned.rows[0]?.responsable_admin_id);
+    const activeRecipientId = Number(assigned.rows[0]?.active_responsable_admin_id);
+    if (Number.isInteger(recipientId) && recipientId > 0) {
+      if (Number.isInteger(activeRecipientId) && activeRecipientId > 0) {
+        return crearNotificacion(senderId, activeRecipientId, mensaje, parsedReservationId, linkType, linkId, englishMessage);
+      }
+    }
+    return notificarAdmins(senderId, mensaje, linkType, linkId);
+  } catch (error) {
+    console.error("Error notificando al responsable de la reserva:", error);
+    return false;
+  }
+};
+
 // Dado un conductores.id, devuelve el usuario_id (para notificar al conductor).
 const usuarioIdDeConductor = async (conductorId: number | null | undefined): Promise<number | null> => {
   if (!conductorId) return null;
@@ -62,4 +99,4 @@ const usuarioIdDeConductor = async (conductorId: number | null | undefined): Pro
   }
 };
 
-module.exports = { crearNotificacion, notificarAdmins, usuarioIdDeConductor };
+module.exports = { crearNotificacion, notificarAdmins, notificarAdminsPorReserva, usuarioIdDeConductor };

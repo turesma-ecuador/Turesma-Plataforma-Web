@@ -89,6 +89,7 @@ installMock("../dist/config/notificaciones", {
     inAppNotifications.push(args);
   },
   async notificarAdmins() {},
+  async notificarAdminsPorReserva() {},
 });
 
 const {

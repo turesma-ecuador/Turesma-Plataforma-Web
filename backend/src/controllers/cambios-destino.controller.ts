@@ -1,5 +1,5 @@
 const pool = require("../config/db");
-const { crearNotificacion, notificarAdmins } = require("../config/notificaciones");
+const { crearNotificacion, notificarAdminsPorReserva } = require("../config/notificaciones");
 
 const esOperacionIniciada = async (client: any, reservaId: number) => {
   const result = await client.query(
@@ -133,7 +133,7 @@ const crearSolicitudCambioDestino = async (req: any, res: any) => {
       destino_solicitado: destino,
     });
     await client.query("COMMIT");
-    await notificarAdmins(userId, `El cliente solicitó cambiar la ruta de la reserva #${reservaId}.`, "reserva", reservaId);
+    await notificarAdminsPorReserva(userId, `El cliente solicitó cambiar la ruta de la reserva #${reservaId}.`, "reserva", reservaId);
     return res.status(201).json({ message: "Solicitud enviada. Administración revisará la ruta y el nuevo valor.", data: inserted.rows[0] });
   } catch (error) {
     await client.query("ROLLBACK");
@@ -272,7 +272,7 @@ const aceptarPropuestaCambioDestino = async (req: any, res: any) => {
       devolucion_pendiente: Number(request.total_anterior) - Number(request.total_propuesto),
     });
     await client.query("COMMIT");
-    await notificarAdmins(userId, `El cliente aceptó el nuevo precio para la reserva #${request.reserva_id}; falta registrar la devolución externa.`, "reserva", Number(request.reserva_id));
+    await notificarAdminsPorReserva(userId, `El cliente aceptó el nuevo precio para la reserva #${request.reserva_id}; falta registrar la devolución externa.`, "reserva", Number(request.reserva_id));
     return res.json({ message: "Propuesta aceptada. Administración realizará y registrará la devolución antes de aplicar la ruta." });
   } catch (error) {
     await client.query("ROLLBACK");
@@ -305,7 +305,7 @@ const rechazarPropuestaCambioDestino = async (req: any, res: any) => {
        VALUES ($1, $2, 'propuesta_cambio_destino_rechazada', 'confirmada', 'confirmada', $3::jsonb)`,
       [updated.rows[0].reserva_id, userId, JSON.stringify({ solicitud_id: requestId })]
     );
-    await notificarAdmins(userId, `El cliente rechazó la propuesta de cambio de ruta para la reserva #${updated.rows[0].reserva_id}.`, "reserva", Number(updated.rows[0].reserva_id));
+    await notificarAdminsPorReserva(userId, `El cliente rechazó la propuesta de cambio de ruta para la reserva #${updated.rows[0].reserva_id}.`, "reserva", Number(updated.rows[0].reserva_id));
     return res.json({ message: "Propuesta rechazada. La reserva conserva su ruta original." });
   } catch (error) {
     console.error("Error rechazando propuesta de cambio de destino:", error);

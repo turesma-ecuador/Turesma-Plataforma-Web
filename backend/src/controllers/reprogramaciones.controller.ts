@@ -1,7 +1,7 @@
 export {};
 
 const pool = require("../config/db");
-const { crearNotificacion, notificarAdmins } = require("../config/notificaciones");
+const { crearNotificacion, notificarAdminsPorReserva } = require("../config/notificaciones");
 
 const isDate = (value: unknown) => {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -345,7 +345,7 @@ const crearSolicitudReprogramacion = async (req: any, res: any) => {
       })]
     );
     await client.query("COMMIT");
-    await notificarAdmins(userId, `El cliente solicitó cambiar la fecha del servicio${grupoNumero ? ` del grupo ${grupoNumero}` : ""} de la reserva #${reservaId}.`, "reserva", reservaId);
+    await notificarAdminsPorReserva(userId, `El cliente solicitó cambiar la fecha del servicio${grupoNumero ? ` del grupo ${grupoNumero}` : ""} de la reserva #${reservaId}.`, "reserva", reservaId);
     return res.status(201).json({
       message: "Solicitud enviada. La fecha actual se mantiene hasta que aceptes una propuesta.",
       data: inserted.rows[0],
@@ -546,7 +546,7 @@ const rechazarPropuestaReprogramacion = async (req: any, res: any) => {
     );
     if (!result.rowCount) return res.status(409).json({ error: "La alternativa ya no está disponible" });
     const item = result.rows[0];
-    await notificarAdmins(userId, `El cliente rechazó la alternativa de fecha de la reserva #${item.reserva_id}. La fecha original se mantiene.`, "reserva", Number(item.reserva_id));
+    await notificarAdminsPorReserva(userId, `El cliente rechazó la alternativa de fecha de la reserva #${item.reserva_id}. La fecha original se mantiene.`, "reserva", Number(item.reserva_id));
     return res.json({ message: "Alternativa rechazada. La fecha original se mantiene." });
   } catch (error) {
     console.error("Error rechazando alternativa de reprogramación:", error);
@@ -750,7 +750,7 @@ const aceptarPropuestaReprogramacion = async (req: any, res: any) => {
       )
       : { rows: request.conductor_id ? [{ usuario_id: Number(request.conductor_id) }] : [] };
     await client.query("COMMIT");
-    await notificarAdmins(userId, `El cliente aceptó la nueva fecha${request.grupo_numero ? ` del grupo ${request.grupo_numero}` : ""} para la reserva #${request.reserva_id}.`, "reserva", Number(request.reserva_id));
+    await notificarAdminsPorReserva(userId, `El cliente aceptó la nueva fecha${request.grupo_numero ? ` del grupo ${request.grupo_numero}` : ""} para la reserva #${request.reserva_id}.`, "reserva", Number(request.reserva_id));
     for (const driver of assignedDrivers.rows) {
       await crearNotificacion(
         userId,

@@ -6,6 +6,8 @@ import { FormEvent, useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, CheckCircle2, CreditCard, Download, FileText, Loader2, Plus, Send, Trash2 } from "lucide-react";
 import { getAuthHeaders, handleUnauthorized } from "../../../lib/session";
 import { useClienteGuard } from "../../../lib/use-cliente-guard";
+import { WhatsAppButton } from "../../../components/whatsapp-button";
+import { TURESMA_WHATSAPP_NUMBER } from "../../../lib/company-contact";
 
 const API = API_BASE_URL;
 const INPUT = "w-full rounded-2xl border-2 border-slate-100 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700 outline-none transition-all focus:border-[#E31E24] focus:bg-white placeholder:text-slate-300";
@@ -18,6 +20,7 @@ type Group = {
 };
 type Request = {
   id: number; organizacion?: string | null; cantidad_vehiculos: number; estado: string;
+  responsable_admin_id?: number | null; responsable_admin_nombre?: string | null;
   precio_final?: number | null; reserva_id?: number | null; respuesta_admin?: string | null;
   estado_despacho?: string | null; reserva_estado_pago?: string | null;
   service_groups?: Array<{
@@ -309,6 +312,15 @@ export default function ClienteRequerimientoPersonalizadoPage() {
               <p className="font-black text-slate-800">Requerimiento #{request.id}{request.organizacion ? ` · ${request.organizacion}` : ""}</p>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-[9px] font-black uppercase text-slate-600">{request.estado.replace(/_/g, " ")}</span>
             </div>
+            {request.responsable_admin_nombre && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+              <p className="text-xs font-semibold text-emerald-900">Tu contacto de Turesma: <strong>{request.responsable_admin_nombre}</strong></p>
+              <WhatsAppButton
+                telefono={TURESMA_WHATSAPP_NUMBER}
+                variant="full"
+                title="Contactar a Turesma por tu requerimiento"
+                mensaje={`Hola Turesma, necesito ayuda con mi requerimiento #${request.id}. Mi administrador responsable es ${request.responsable_admin_nombre}.`}
+              />
+            </div>}
             {!hasProposal && groups.map((group, index) => <div key={index} className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
               <p className="font-black">Grupo {index + 1} · {group.cantidad_vehiculos} vehículo(s){group.tipo_vehiculo ? ` · ${group.tipo_vehiculo}` : ""}</p>
               <p className="mt-1">{group.origen || "Salida"} → {group.destino || "Destino"}{group.fecha_servicio ? ` · ${group.fecha_servicio.slice(0, 10)}` : ""}{group.hora_salida ? ` · ${group.hora_salida}` : ""}</p>

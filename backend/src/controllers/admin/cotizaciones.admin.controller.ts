@@ -1,8 +1,17 @@
 export {};
 
 const pool = require("../../config/db");
-const { crearNotificacion, notificarAdmins } = require("../../config/notificaciones");
+const { crearNotificacion, notificarAdminsPorReserva } = require("../../config/notificaciones");
 const { getPricing, roadDistanceKm, calculateQuote } = require("../../config/pricing");
+
+const validarResponsableCotizacion = async (client: any, cotizacion: any, adminId: number) => {
+  if (Number(cotizacion.responsable_admin_id) === Number(adminId)) return null;
+  if (cotizacion.responsable_admin_id) {
+    const assigned = await client.query("SELECT nombre FROM usuarios WHERE id = $1", [cotizacion.responsable_admin_id]);
+    return `La cotización está asignada a ${assigned.rows[0]?.nombre || "otro administrador"}. Solicita que te la reasignen.`;
+  }
+  return "Esta cotización todavía no tiene responsable. Tómala desde la cola antes de gestionarla.";
+};
 
 // PostgreSQL puede devolver columnas DATE como Date según la configuración del
 // driver. Nunca se debe enviar Date.toString() a una columna DATE, porque
@@ -66,8 +75,8 @@ const crearReservaDesdeCotizacion = async (client: any, c: any, precioFinal: num
        (usuario_id, fecha_reserva, fecha_fin, fecha_regreso, hora_regreso, fecha_salida, fecha_llegada, fecha_servicio,
         hora_salida, duracion_estimada_minutos, num_viajes, modalidad_servicio, duracion_horas,
         origen_lat, origen_lng, destino_lat, destino_lng, num_personas, total, estado, origen, destino, tipo_vehiculo,
-        vehiculo_id, conductor_id, itinerario, notas)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $6, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, NULL, NULL, $23::jsonb, $24)
+        vehiculo_id, conductor_id, itinerario, notas, responsable_admin_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $6, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, NULL, NULL, $23::jsonb, $24, $25)
      RETURNING id`,
     [
       c.usuario_id, fechaServicio, fechaFin, fechaRegreso, c.hora_regreso || null,
@@ -82,6 +91,7 @@ const crearReservaDesdeCotizacion = async (client: any, c: any, precioFinal: num
           ? [`Itinerario continuo:\n${c.itinerario.map((point: any, index: number) => `${index + 1}. ${point.label}${point.fecha_llegada ? ` · llegada ${point.fecha_llegada}` : ""}${point.dias_estadia ? ` · estadía ${point.dias_estadia} día(s)` : ""}${point.hora_salida ? ` · salida ${point.hora_salida}` : ""}`).join("\n")}`]
           : []),
       ].filter(Boolean).join("\n"),
+      c.responsable_admin_id || null,
     ]
   );
   return reservaRes.rows[0].id;
@@ -102,6 +112,21 @@ const listarCotizaciones = async (req: any, res: any) => {
               u.nombre AS cliente_nombre,
               u.email  AS cliente_email,
               u.telefono AS cliente_telefono,
+              c.responsable_admin_id,
+              responsable.nombre AS responsable_admin_nombre,
+              COALESCE((
+                SELECT json_agg(json_build_object(
+                  'actor_nombre', actor.nombre,
+                  'admin_anterior_nombre', anterior.nombre,
+                  'admin_nuevo_nombre', nuevo.nombre,
+                  'creado_en', ah.creado_en
+                ) ORDER BY ah.creado_en DESC, ah.id DESC)
+                FROM asignaciones_comerciales_historial ah
+                LEFT JOIN usuarios actor ON actor.id = ah.actor_admin_id
+                LEFT JOIN usuarios anterior ON anterior.id = ah.admin_anterior_id
+                LEFT JOIN usuarios nuevo ON nuevo.id = ah.admin_nuevo_id
+                WHERE ah.cotizacion_id = c.id
+              ), '[]'::json) AS historial_asignaciones,
               v.placa AS vehiculo_placa,
               v.modelo AS vehiculo_modelo,
               v.tipo AS vehiculo_tipo_real,
@@ -109,6 +134,7 @@ const listarCotizaciones = async (req: any, res: any) => {
               vu.nombre AS vehiculo_conductor_nombre
        FROM cotizaciones c
        JOIN usuarios u ON u.id = c.usuario_id
+       LEFT JOIN usuarios responsable ON responsable.id = c.responsable_admin_id
        LEFT JOIN vehiculos v ON v.id = c.vehiculo_id
        LEFT JOIN usuarios vu ON vu.id = v.usuario_id
        LEFT JOIN conductores vc ON vc.usuario_id = v.usuario_id
@@ -198,7 +224,7 @@ const crearReservaDirecta = async (req: any, res: any) => {
     );
     await client.query("COMMIT");
     const reservaId = Number(reservation.rows[0].id);
-    await notificarAdmins(usuarioId, `Nueva reserva directa #${reservaId} pendiente de pago por $${Number(breakdown.total).toFixed(2)}.`, "reserva", reservaId);
+    await notificarAdminsPorReserva(usuarioId, `Nueva reserva directa #${reservaId} pendiente de pago por $${Number(breakdown.total).toFixed(2)}.`, "reserva", reservaId);
     return res.status(201).json({ message: "Solicitud de reserva creada. Continúa con el pago; administración confirmará la reserva después de verificarlo.", reserva_id: reservaId, total: breakdown.total, pago_minimo: Number(breakdown.total) * 0.5 });
   } catch (error) {
     await client.query("ROLLBACK");
@@ -225,6 +251,11 @@ const aprobarCotizacion = async (req: any, res: any) => {
     if (cot.rowCount === 0) {
       await client.query("ROLLBACK");
       return res.status(404).json({ error: "Cotización no encontrada" });
+    }
+    const assignmentError = await validarResponsableCotizacion(client, cot.rows[0], Number(req.user?.id));
+    if (assignmentError) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: assignmentError });
     }
     if (!["pendiente", "negociacion"].includes(cot.rows[0].estado)) {
       await client.query("ROLLBACK");
@@ -279,8 +310,13 @@ const contraofertarCotizacion = async (req: any, res: any) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const cot = await client.query("SELECT estado, usuario_id, turno FROM cotizaciones WHERE id = $1 FOR UPDATE", [id]);
+    const cot = await client.query("SELECT estado, usuario_id, turno, responsable_admin_id FROM cotizaciones WHERE id = $1 FOR UPDATE", [id]);
     if (cot.rowCount === 0) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Cotización no encontrada" }); }
+    const assignmentError = await validarResponsableCotizacion(client, cot.rows[0], Number(req.user?.id));
+    if (assignmentError) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: assignmentError });
+    }
     if (!["pendiente", "negociacion"].includes(cot.rows[0].estado)) {
       await client.query("ROLLBACK");
       return res.status(400).json({ error: "La cotización ya fue procesada" });
@@ -342,7 +378,16 @@ const responderCotizacion = async (req: any, res: any) => {
         [id, precioFinal]
       );
       await client.query("COMMIT");
-      await notificarAdmins(userId, `El cliente ACEPTÓ la propuesta de $${precioFinal} (cotización #${id}). Reserva #${reservaId} creada sin asignación, pendiente de pago.`, "reserva", reservaId);
+      if (c.responsable_admin_id) {
+        await crearNotificacion(
+          userId,
+          Number(c.responsable_admin_id),
+          `El cliente aceptó la propuesta de la cotización #${id}. Reserva #${reservaId} pendiente de pago.`,
+          reservaId,
+          "reserva",
+          reservaId
+        );
+      }
       return res.json({ message: "¡Acuerdo alcanzado! Tu reserva fue creada, paga el total para confirmarla y luego será asignada desde Despacho.", reserva_id: reservaId });
     }
 
@@ -361,7 +406,16 @@ const responderCotizacion = async (req: any, res: any) => {
         [id, nuevoValor, req.body.mensaje || null]
       );
       await client.query("COMMIT");
-      await notificarAdmins(userId, `El cliente contraoferta $${nuevoValor} en la cotización #${id}.`, "cotizacion", Number(id));
+      if (c.responsable_admin_id) {
+        await crearNotificacion(
+          userId,
+          Number(c.responsable_admin_id),
+          `El cliente contraofertó $${nuevoValor} en la cotización #${id}.`,
+          null,
+          "cotizacion",
+          Number(id)
+        );
+      }
       return res.json({ message: "Tu contrapropuesta fue enviada al administrador" });
     }
 
@@ -412,8 +466,20 @@ const obtenerNegociacion = async (req: any, res: any) => {
 const rechazarCotizacion = async (req: any, res: any) => {
   const { id } = req.params;
   const { respuesta_admin } = req.body;
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
+    await client.query("BEGIN");
+    const cot = await client.query("SELECT * FROM cotizaciones WHERE id = $1 FOR UPDATE", [id]);
+    if (!cot.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Cotización no encontrada o ya procesada" });
+    }
+    const assignmentError = await validarResponsableCotizacion(client, cot.rows[0], Number(req.user?.id));
+    if (assignmentError) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: assignmentError });
+    }
+    const result = await client.query(
       `UPDATE cotizaciones
        SET estado = 'rechazada', respuesta_admin = $1, actualizado_en = NOW()
        WHERE id = $2 AND estado IN ('pendiente', 'negociacion')
@@ -421,18 +487,22 @@ const rechazarCotizacion = async (req: any, res: any) => {
       [respuesta_admin || "Cotización no disponible", id]
     );
     if (result.rowCount === 0) {
+      await client.query("ROLLBACK");
       return res.status(404).json({ error: "Cotización no encontrada o ya procesada" });
     }
-    await pool.query(
+    await client.query(
       `INSERT INTO cotizacion_negociacion (cotizacion_id, actor, precio, mensaje) VALUES ($1, 'admin', NULL, $2)`,
       [id, respuesta_admin || "Cotización no disponible"]
     );
-    const dueno = await pool.query("SELECT usuario_id FROM cotizaciones WHERE id = $1", [id]);
-    await crearNotificacion(req.user?.id, dueno.rows[0]?.usuario_id, `Tu cotización #${id} fue rechazada. ${respuesta_admin || ""}`.trim(), null, "cotizacion", Number(id), `Your quote #${id} was declined. ${respuesta_admin || ""}`.trim());
+    await client.query("COMMIT");
+    await crearNotificacion(req.user?.id, cot.rows[0]?.usuario_id, `Tu cotización #${id} fue rechazada. ${respuesta_admin || ""}`.trim(), null, "cotizacion", Number(id), `Your quote #${id} was declined. ${respuesta_admin || ""}`.trim());
     return res.json({ message: "Cotización rechazada" });
   } catch (e) {
+    await client.query("ROLLBACK");
     console.error(e);
     return res.status(500).json({ error: "Error al rechazar cotización" });
+  } finally {
+    client.release();
   }
 };
 
@@ -624,7 +694,6 @@ const crearCotizacion = async (req: any, res: any) => {
         [cotizacion.id, cotizacion.valor_ofrecido]
       );
     }
-    await notificarAdmins(usuario_id, `Nueva cotización #${cotizacion.id}: ${origen} → ${destino} (${num_personas} pax).`, "cotizacion", cotizacion.id);
     return res.status(201).json(cotizacion);
   } catch (e) {
     console.error(e);
@@ -643,11 +712,13 @@ const listarMisCotizaciones = async (req: any, res: any) => {
   try {
     const result = await pool.query(
       `SELECT c.*,
+              responsable.nombre AS responsable_admin_nombre,
               r.estado AS reserva_estado,
               v.placa AS vehiculo_placa,
               v.modelo AS vehiculo_modelo
        FROM cotizaciones c
        LEFT JOIN reservas r ON r.id = c.reserva_id
+       LEFT JOIN usuarios responsable ON responsable.id = c.responsable_admin_id
        LEFT JOIN vehiculos v ON v.id = c.vehiculo_id
        WHERE c.usuario_id = $1
        ORDER BY c.creado_en DESC`,

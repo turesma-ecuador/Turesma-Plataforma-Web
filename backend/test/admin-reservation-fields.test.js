@@ -66,6 +66,7 @@ installMock("../dist/config/reservaMailer", {
 installMock("../dist/config/notificaciones", {
   async crearNotificacion() {},
   async notificarAdmins() {},
+  async notificarAdminsPorReserva() {},
 });
 installMock("../dist/config/pricing", {
   async getPricing() { return {}; },

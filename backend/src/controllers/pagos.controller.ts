@@ -1,7 +1,7 @@
 export {};
 
 const pool = require("../config/db");
-const { notificarAdmins } = require("../config/notificaciones");
+const { notificarAdminsPorReserva } = require("../config/notificaciones");
 const { crearNotificacion } = require("../config/notificaciones");
 const { notificarClienteReserva } = require("../config/reservaMailer");
 const { createPayphonePayment, confirmPayphonePayment } = require("../config/payphone");
@@ -164,7 +164,7 @@ const confirmarPagoPayphone = async (req: any, res: any) => {
         despacho = { pendiente: true };
       }
     }
-    await notificarAdmins(userId, `Pago PayPhone confirmado para la reserva #${reservaId} ($${monto.toFixed(2)}).`, "pago", Number(saved.rows[0].id));
+    await notificarAdminsPorReserva(userId, `Pago PayPhone confirmado para la reserva #${reservaId} ($${monto.toFixed(2)}).`, "pago", Number(saved.rows[0].id), reservaId);
     return res.json({ message: "Pago PayPhone confirmado", pago: saved.rows[0], estado_pago: estadoPago, despacho });
   } catch (error: any) {
     console.error("Error confirmando pago PayPhone:", error);
@@ -199,11 +199,12 @@ const crearPagoReserva = async (req: any, res: any) => {
       [reservaId, userId, monto, metodo, comprobanteUrl]
     );
 
-    await notificarAdmins(
+    await notificarAdminsPorReserva(
       userId,
       `Nuevo comprobante de pago recibido para la reserva #${reservaId} ($${monto.toFixed(2)}). Pendiente de revisión.`,
       "pago",
-      Number(result.rows[0].id)
+      Number(result.rows[0].id),
+      reservaId
     );
 
     return res.status(201).json({ message: "Comprobante enviado. El administrador lo revisará pronto.", data: result.rows[0] });

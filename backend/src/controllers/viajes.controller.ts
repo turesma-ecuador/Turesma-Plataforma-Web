@@ -1,7 +1,7 @@
 export {};
 
 const pool = require("../config/db");
-const { notificarAdmins, crearNotificacion, usuarioIdDeConductor } = require("../config/notificaciones");
+const { notificarAdminsPorReserva, crearNotificacion, usuarioIdDeConductor } = require("../config/notificaciones");
 
 const positiveInt = (value: unknown) => {
   const parsed = Number(value);
@@ -69,7 +69,7 @@ const reservarViajePublicado = async (req: any, res: any) => {
     `, [userId, tourId, travelDate, passengers, total, pickupLocation, tour.destino, tour.vehiculo_id || null, travelTime, travelTime, hasPickupCoordinates ? pickupLat : null, hasPickupCoordinates ? pickupLng : null, pickupReference]);
     await client.query("COMMIT");
     const reservationId = Number(reservation.rows[0].id);
-    await notificarAdmins(userId, `Nueva compra del viaje ${tour.origen} - ${tour.destino}. Reserva #${reservationId}.`, "reserva", reservationId);
+    await notificarAdminsPorReserva(userId, `Nueva compra del viaje ${tour.origen} - ${tour.destino}. Reserva #${reservationId}.`, "reserva", reservationId);
     const vehicleOwner = await client.query("SELECT usuario_id FROM vehiculos WHERE id = $1 LIMIT 1", [tour.vehiculo_id || null]);
     let driverUserId = Number(vehicleOwner.rows[0]?.usuario_id) || null;
     if (!driverUserId) {

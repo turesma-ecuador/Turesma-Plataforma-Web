@@ -95,6 +95,11 @@ const { getControlOperativo, getAnomalias } = require("../controllers/admin/cont
 const { getHistorialMensual } = require("../controllers/admin/historial.admin.controller");
 const { getProformaCotizacion, enviarProformaCotizacion } = require("../controllers/admin/proforma.admin.controller");
 const {
+  listarResponsablesActivos,
+  crearControladorAsignacion,
+  historialAsignacionesCaso,
+} = require("../controllers/admin/casos-responsables.admin.controller");
+const {
   listarAsignaciones,
   crearAsignacion,
   finalizarAsignacion,
@@ -329,7 +334,11 @@ router.get("/rutas-reportadas/resumen", getRutasReportadasResumen);
 // ============ RUTAS DE COTIZACIONES ============
 router.get("/cotizaciones", listarCotizaciones);
 router.get("/cotizaciones/resumen", resumenCotizaciones);
+router.get("/cotizaciones/responsables", listarResponsablesActivos);
+router.get("/casos/:tipo/:id/asignaciones", historialAsignacionesCaso);
 router.post("/cotizaciones", crearCotizacion);
+router.post("/cotizaciones/:id/tomar", crearControladorAsignacion("cotizacion").tomar);
+router.patch("/cotizaciones/:id/responsable", crearControladorAsignacion("cotizacion").reasignar);
 router.patch("/cotizaciones/:id/aprobar", aprobarCotizacion);
 router.patch("/cotizaciones/:id/contraofertar", contraofertarCotizacion);
 router.patch("/cotizaciones/:id/rechazar", rechazarCotizacion);
@@ -338,6 +347,8 @@ router.get("/cotizaciones/:id/proforma", getProformaCotizacion);
 router.post("/cotizaciones/:id/proforma/enviar", enviarProformaCotizacion);
 router.get("/cotizaciones/cliente/:usuario_id", listarMisCotizaciones);
 router.get("/requerimientos-personalizados", listarRequerimientosAdmin);
+router.post("/requerimientos-personalizados/:id/tomar", crearControladorAsignacion("requerimiento").tomar);
+router.patch("/requerimientos-personalizados/:id/responsable", crearControladorAsignacion("requerimiento").reasignar);
 router.patch("/requerimientos-personalizados/:id", actualizarRequerimientoAdmin);
 router.get("/requerimientos-personalizados/:id/proforma", descargarProformaRequerimientoAdmin);
 router.post("/requerimientos-personalizados/:id/preparar-despacho", requireRole("admin"), reintentarDespachoRequerimiento);

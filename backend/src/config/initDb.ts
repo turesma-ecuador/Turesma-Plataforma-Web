@@ -1266,6 +1266,56 @@ const initDatabase = async () => {
       WHERE reserva_id IS NOT NULL;
   `);
 
+  await pool.query(`
+    ALTER TABLE cotizaciones
+      ADD COLUMN IF NOT EXISTS responsable_admin_id INT REFERENCES usuarios(id) ON DELETE SET NULL;
+    ALTER TABLE requerimientos_personalizados
+      ADD COLUMN IF NOT EXISTS responsable_admin_id INT REFERENCES usuarios(id) ON DELETE SET NULL;
+    ALTER TABLE reservas
+      ADD COLUMN IF NOT EXISTS responsable_admin_id INT REFERENCES usuarios(id) ON DELETE SET NULL;
+
+    CREATE INDEX IF NOT EXISTS cotizaciones_responsable_idx
+      ON cotizaciones (responsable_admin_id, estado);
+    CREATE INDEX IF NOT EXISTS requerimientos_responsable_idx
+      ON requerimientos_personalizados (responsable_admin_id, estado);
+    CREATE INDEX IF NOT EXISTS reservas_responsable_idx
+      ON reservas (responsable_admin_id)
+      WHERE responsable_admin_id IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS asignaciones_comerciales_historial (
+      id SERIAL PRIMARY KEY,
+      cotizacion_id INT REFERENCES cotizaciones(id) ON DELETE CASCADE,
+      requerimiento_id INT REFERENCES requerimientos_personalizados(id) ON DELETE CASCADE,
+      actor_admin_id INT REFERENCES usuarios(id) ON DELETE SET NULL,
+      admin_anterior_id INT REFERENCES usuarios(id) ON DELETE SET NULL,
+      admin_nuevo_id INT REFERENCES usuarios(id) ON DELETE SET NULL,
+      creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CHECK (
+        (cotizacion_id IS NOT NULL AND requerimiento_id IS NULL)
+        OR (cotizacion_id IS NULL AND requerimiento_id IS NOT NULL)
+      )
+    );
+    CREATE INDEX IF NOT EXISTS asignaciones_comerciales_cotizacion_idx
+      ON asignaciones_comerciales_historial (cotizacion_id, creado_en DESC)
+      WHERE cotizacion_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS asignaciones_comerciales_requerimiento_idx
+      ON asignaciones_comerciales_historial (requerimiento_id, creado_en DESC)
+      WHERE requerimiento_id IS NOT NULL;
+
+    UPDATE reservas r
+    SET responsable_admin_id = c.responsable_admin_id
+    FROM cotizaciones c
+    WHERE c.reserva_id = r.id
+      AND r.responsable_admin_id IS NULL
+      AND c.responsable_admin_id IS NOT NULL;
+    UPDATE reservas r
+    SET responsable_admin_id = rp.responsable_admin_id
+    FROM requerimientos_personalizados rp
+    WHERE rp.reserva_id = r.id
+      AND r.responsable_admin_id IS NULL
+      AND rp.responsable_admin_id IS NOT NULL;
+  `);
+
   // Campos extra de cotizaciones (vehículo elegido, valor y duración del servicio)
   await pool.query(`
     ALTER TABLE cotizaciones
