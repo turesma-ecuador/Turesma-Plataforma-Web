@@ -20,11 +20,12 @@ type Props = {
   mensaje?: string;
   // "icon" = botón circular compacto (tablas). "full" = botón ancho con texto.
   variant?: "icon" | "full";
+  label?: string;
   title?: string;
 };
 
 // Botón verde de WhatsApp. Si el teléfono no es válido, no renderiza nada.
-export function WhatsAppButton({ telefono, mensaje, variant = "icon", title }: Props) {
+export function WhatsAppButton({ telefono, mensaje, variant = "icon", label = "WhatsApp", title }: Props) {
   const numero = toWhatsAppNumber(telefono);
   if (!numero) return null;
 
@@ -33,10 +34,12 @@ export function WhatsAppButton({ telefono, mensaje, variant = "icon", title }: P
   if (variant === "full") {
     return (
       <a href={url} target="_blank" rel="noopener noreferrer"
+        title={title || label}
+        aria-label={title || label}
         onClick={(e) => e.stopPropagation()}
         className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#25D366] hover:bg-[#1ebe5b] px-4 py-2.5 text-[10px] font-black uppercase tracking-widest text-white shadow-lg shadow-green-200 transition-all">
         <MessageCircle size={14} className="fill-white/20" />
-        WhatsApp
+        {label}
       </a>
     );
   }

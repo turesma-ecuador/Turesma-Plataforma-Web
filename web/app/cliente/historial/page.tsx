@@ -50,7 +50,7 @@ type Reserva = {
   origen?: string | null; destino?: string | null; num_personas: number; total: number;
   vehiculo_placa?: string | null; vehiculo_modelo?: string | null;
   vehiculo_imagen_url?: string | null;
-  responsable_admin_id?: number | null; responsable_admin_nombre?: string | null;
+  responsable_admin_id?: number | null; responsable_admin_nombre?: string | null; responsable_admin_whatsapp?: string | null;
   conductor_nombre?: string | null; conductor_telefono?: string | null;
   operaciones?: {
     id: number;
@@ -155,7 +155,7 @@ function PagoModal({ reserva, onClose, onSuccess }: { reserva: Reserva; onClose:
   const [sending, setSending] = useState(false);
   const [downloadingReceiptId, setDownloadingReceiptId] = useState<number | null>(null);
   const [err, setErr] = useState("");
-  const [successNotice, setSuccessNotice] = useState("");
+  const [showReceiptConfirmation, setShowReceiptConfirmation] = useState(false);
 
   const loadPagos = async () => {
     setLoadingPagos(true);
@@ -182,7 +182,7 @@ function PagoModal({ reserva, onClose, onSuccess }: { reserva: Reserva; onClose:
 
   const handleSubmit = async () => {
     setErr("");
-    setSuccessNotice("");
+    setShowReceiptConfirmation(false);
     if (!monto || Number(monto) <= 0) { setErr("Ingresa un monto válido"); return; }
     if (metodo === "payphone" && Number(monto) < 1) {
       setErr("El monto mínimo para pagar con PayPhone es $1.00");
@@ -231,7 +231,7 @@ function PagoModal({ reserva, onClose, onSuccess }: { reserva: Reserva; onClose:
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "No se pudo enviar el pago");
       setFile(null);
-      setSuccessNotice("Comprobante enviado. Está pendiente de revisión por el administrador.");
+      setShowReceiptConfirmation(true);
       void loadPagos();
       onSuccess();
     } catch (e) { setErr(e instanceof Error ? e.message : "Error inesperado"); }
@@ -265,11 +265,11 @@ function PagoModal({ reserva, onClose, onSuccess }: { reserva: Reserva; onClose:
           <div className="space-y-2">
             <p className="text-[10px] font-black uppercase text-slate-400">¿Cómo vas a pagar?</p>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => { setMetodo("transferencia"); setSuccessNotice(""); }}
+              <button type="button" onClick={() => setMetodo("transferencia")}
                 className={`flex items-center justify-center gap-2 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest border-2 transition-all ${metodo === "transferencia" ? "bg-[#E31E24] border-[#E31E24] text-white" : "border-slate-100 text-slate-500"}`}>
                 <Building2 size={14} /> Transferencia
               </button>
-              <button type="button" onClick={() => { setMetodo("payphone"); setSuccessNotice(""); }}
+              <button type="button" onClick={() => setMetodo("payphone")}
                 className={`flex items-center justify-center gap-2 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest border-2 transition-all ${metodo === "payphone" ? "bg-[#00a99d] border-[#00a99d] text-white" : "border-slate-100 text-slate-500"}`}>
                 <CreditCard size={14} /> PayPhone / Tarjeta
               </button>
@@ -296,7 +296,7 @@ function PagoModal({ reserva, onClose, onSuccess }: { reserva: Reserva; onClose:
           <div className="space-y-3 pt-2 border-t border-slate-100">
             <div className="space-y-1">
               <label className="text-[10px] font-black uppercase text-slate-400">Monto que estás pagando ($) *</label>
-              <input type="number" min={metodo === "payphone" ? "1.00" : "0.01"} step="0.01" value={monto} onChange={e => { setMonto(e.target.value); setSuccessNotice(""); }}
+              <input type="number" min={metodo === "payphone" ? "1.00" : "0.01"} step="0.01" value={monto} onChange={e => setMonto(e.target.value)}
                 className="w-full rounded-xl border-2 border-slate-100 bg-slate-50 px-4 py-2.5 text-sm font-bold text-slate-700 outline-none focus:border-[#E31E24] focus:bg-white" />
             </div>
             {metodo !== "payphone" && <div className="space-y-1">
@@ -304,7 +304,7 @@ function PagoModal({ reserva, onClose, onSuccess }: { reserva: Reserva; onClose:
               <label className="flex items-center justify-center gap-2 border-2 border-dashed border-slate-200 rounded-xl py-4 cursor-pointer hover:border-[#E31E24] transition-all">
                 <UploadCloud size={16} className="text-slate-400" />
                 <span className="text-xs font-bold text-slate-500">{file ? <span data-no-translate>{file.name}</span> : "Selecciona una imagen"}</span>
-                <input type="file" accept="image/*" className="hidden" onChange={e => { setFile(e.target.files?.[0] || null); setSuccessNotice(""); }} />
+                <input type="file" accept="image/*" className="hidden" onChange={e => setFile(e.target.files?.[0] || null)} />
               </label>
             </div>}
             {err && <p className="text-red-600 text-xs font-bold">{err}</p>}
@@ -313,12 +313,6 @@ function PagoModal({ reserva, onClose, onSuccess }: { reserva: Reserva; onClose:
               {(uploading || sending) ? <Loader2 size={16} className="animate-spin" /> : metodo === "payphone" ? <CreditCard size={16} /> : <UploadCloud size={16} />}
               {uploading ? "Subiendo imagen..." : sending ? "Enviando..." : metodo === "payphone" ? "Continuar con PayPhone" : "Enviar comprobante"}
             </button>
-            {successNotice && (
-              <p role="status" aria-live="polite" className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-bold leading-relaxed text-emerald-800">
-                <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-600" />
-                <span>{successNotice}</span>
-              </p>
-            )}
           </div>
 
           {/* HISTORIAL DE COMPROBANTES ENVIADOS */}
@@ -361,6 +355,30 @@ function PagoModal({ reserva, onClose, onSuccess }: { reserva: Reserva; onClose:
         </div>
       </div>
     </div>
+    {showReceiptConfirmation && (
+      <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#0b0f1a]/70 p-4 backdrop-blur-sm"
+        role="dialog" aria-modal="true" aria-labelledby="receipt-confirmation-title">
+        <section className="w-full max-w-md rounded-3xl bg-white p-6 text-center shadow-2xl animate-in zoom-in-95">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100">
+            <CheckCircle2 size={34} className="text-emerald-600" />
+          </div>
+          <h2 id="receipt-confirmation-title" className="mt-4 text-xl font-black text-slate-900">
+            Comprobante recibido
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">
+            Recibimos tu comprobante de <strong>${Number(monto).toFixed(2)}</strong> para la reserva <strong>#{reserva.id}</strong>.
+            Nuestro equipo lo revisará y te avisará cuando se actualice el estado del pago.
+          </p>
+          <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold leading-relaxed text-amber-900">
+            El pago aún está pendiente de validación. No necesitas volver a enviar este comprobante.
+          </p>
+          <button type="button" onClick={onClose}
+            className="mt-5 w-full rounded-xl bg-[#E31E24] px-4 py-3 text-xs font-black uppercase tracking-widest text-white transition hover:bg-red-700">
+            Volver al historial
+          </button>
+        </section>
+      </div>
+    )}
     </LocalizedContent>
   );
 }
@@ -643,33 +661,41 @@ export default function ClienteHistorialPage() {
             const routeChangeRequestOpen = ["pendiente_admin", "propuesta_cliente", "pago_pendiente", "devolucion_pendiente"]
               .includes(r.cambio_destino?.estado || "");
             return (
-              <div key={r.id} className="bg-white rounded-2xl border-2 border-slate-200 shadow-sm p-4 sm:p-5">
-                <div className="flex items-start justify-between gap-3 mb-3">
-                  <div className="flex items-center gap-2 text-sm font-bold text-slate-800 min-w-0">
-                    <MapPin size={15} className="text-[#E31E24] flex-shrink-0" />
-                    <span data-no-translate className="truncate">{r.origen || "—"}</span>
-                    <ArrowRight size={13} className="text-slate-400 flex-shrink-0" />
-                    <span data-no-translate className="truncate">{r.destino || "—"}</span>
+              <article key={r.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                <header className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <p className="mb-2 text-[10px] font-black uppercase tracking-widest text-slate-400">Reserva #{r.id}</p>
+                    <div className="grid min-w-0 grid-cols-1 items-start gap-2 text-sm font-bold text-slate-800 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
+                      <p data-no-translate className="flex min-w-0 items-start gap-2 break-words">
+                        <MapPin size={15} className="mt-0.5 shrink-0 text-[#E31E24]" />
+                        <span>{r.origen || "Origen por definir"}</span>
+                      </p>
+                      <ArrowRight size={15} className="hidden text-slate-400 sm:block" aria-hidden="true" />
+                      <p data-no-translate className="flex min-w-0 items-start gap-2 break-words sm:justify-end sm:text-right">
+                        <ArrowRight size={14} className="mt-0.5 shrink-0 text-slate-400 sm:hidden" aria-hidden="true" />
+                        <span>{r.destino || "Destino por definir"}</span>
+                      </p>
+                    </div>
                   </div>
-                  <span className={`flex-shrink-0 text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full border ${est.cls}`}>{est.label}</span>
-                </div>
-                {r.responsable_admin_nombre && <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-                  <p className="text-xs font-semibold text-emerald-900">
-                    Tu contacto de Turesma: <strong>{r.responsable_admin_nombre}</strong>
-                  </p>
-                  <WhatsAppButton
-                    telefono={TURESMA_WHATSAPP_NUMBER}
-                    variant="full"
-                    title="Contactar a Turesma por tu reserva"
-                    mensaje={`Hola Turesma, necesito ayuda con mi reserva #${r.id}. Mi administrador responsable es ${r.responsable_admin_nombre}.`}
-                  />
-                </div>}
+                  <span className={`self-start whitespace-nowrap rounded-full border px-3 py-1.5 text-[9px] font-black uppercase tracking-widest ${est.cls}`}>{est.label}</span>
+                </header>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-                  <div className="bg-slate-50 rounded-xl p-2.5"><p className="text-[8px] font-black uppercase tracking-widest text-slate-400">Fecha</p><p className="font-bold text-slate-700">{formatLocalizedDate(primaryOperation?.fecha_programada || r.fecha_reserva, language)}{primaryOperation?.hora_inicio ? ` · ${primaryOperation.hora_inicio.slice(0, 5)}` : ""}{r.operaciones?.length ? "" : r.fecha_fin && r.fecha_fin !== r.fecha_reserva ? ` → ${formatLocalizedDate(r.fecha_fin, language)}` : ""}{!r.operaciones?.length && r.fecha_regreso ? ` · Regreso: ${formatLocalizedDate(r.fecha_regreso, language)}${r.hora_regreso ? ` ${r.hora_regreso}` : ""}` : ""}</p></div>
-                  <div className="bg-slate-50 rounded-xl p-2.5"><p className="text-[8px] font-black uppercase tracking-widest text-slate-400">Personas</p><p className="font-bold text-slate-700">{r.num_personas}</p></div>
-                  <div className="bg-slate-50 rounded-xl p-2.5">
-                    <p className="text-[8px] font-black uppercase tracking-widest text-slate-400">Vehículo asignado</p>
+                <section aria-label="Detalles del servicio" className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Fecha y horario</p>
+                    <p className="mt-1 break-words text-xs font-bold leading-relaxed text-slate-700">
+                      {formatLocalizedDate(primaryOperation?.fecha_programada || r.fecha_reserva, language)}
+                      {primaryOperation?.hora_inicio ? ` · ${primaryOperation.hora_inicio.slice(0, 5)}` : ""}
+                      {r.operaciones?.length ? "" : r.fecha_fin && r.fecha_fin !== r.fecha_reserva ? ` → ${formatLocalizedDate(r.fecha_fin, language)}` : ""}
+                      {!r.operaciones?.length && r.fecha_regreso ? ` · Regreso: ${formatLocalizedDate(r.fecha_regreso, language)}${r.hora_regreso ? ` ${r.hora_regreso}` : ""}` : ""}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Pasajeros</p>
+                    <p className="mt-1 text-xs font-bold text-slate-700">{r.num_personas}</p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Vehículo asignado</p>
                     <div className="mt-1.5 flex min-w-0 items-center gap-2">
                       {r.vehiculo_imagen_url ? (
                         <Image
@@ -694,8 +720,48 @@ export default function ClienteHistorialPage() {
                       </div>
                     </div>
                   </div>
-                  <div className="bg-slate-50 rounded-xl p-2.5"><p className="text-[8px] font-black uppercase tracking-widest text-slate-400">Conductor</p><p className="font-bold text-slate-700 truncate">{r.conductor_nombre ? <span data-no-translate>{r.conductor_nombre}</span> : "Por asignar"}</p></div>
-                </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Conductor</p>
+                    <p data-no-translate className="mt-1 break-words text-xs font-bold leading-relaxed text-slate-700">{r.conductor_nombre || "Por asignar"}</p>
+                  </div>
+                </section>
+
+                {(r.responsable_admin_nombre || (!r.operaciones?.length && r.conductor_telefono)) && (
+                  <section aria-label="Contactos del viaje" className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
+                    {r.responsable_admin_nombre && (
+                      <div className="flex flex-col justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 sm:flex-row sm:items-center">
+                        <div className="min-w-0">
+                          <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Administrador responsable</p>
+                          <p data-no-translate className="mt-1 break-words text-xs font-bold text-emerald-950">{r.responsable_admin_nombre}</p>
+                        </div>
+                        <WhatsAppButton
+                          telefono={r.responsable_admin_whatsapp || TURESMA_WHATSAPP_NUMBER}
+                          variant="full"
+                          label={r.responsable_admin_whatsapp ? "Contactar administrador" : "Contactar a Turesma"}
+                          title={r.responsable_admin_whatsapp ? `WhatsApp del administrador ${r.responsable_admin_nombre}` : "WhatsApp empresarial de Turesma"}
+                          mensaje={r.responsable_admin_whatsapp
+                            ? `Hola ${r.responsable_admin_nombre}, necesito ayuda con mi reserva #${r.id}.`
+                            : `Hola Turesma, necesito ayuda con mi reserva #${r.id}. Mi administrador responsable es ${r.responsable_admin_nombre}.`}
+                        />
+                      </div>
+                    )}
+                    {!r.operaciones?.length && r.conductor_telefono && (
+                      <div className="flex flex-col justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 p-3 sm:flex-row sm:items-center">
+                        <div className="min-w-0">
+                          <p className="text-[9px] font-black uppercase tracking-widest text-blue-700">Conductor asignado</p>
+                          <p data-no-translate className="mt-1 break-words text-xs font-bold text-blue-950">{r.conductor_nombre || "Conductor"}</p>
+                        </div>
+                        <WhatsAppButton
+                          telefono={r.conductor_telefono}
+                          variant="full"
+                          label="Contactar conductor"
+                          title={`WhatsApp del conductor ${r.conductor_nombre || ""}`}
+                          mensaje={`Hola, soy el cliente de la reserva #${r.id} de Turesma.`}
+                        />
+                      </div>
+                    )}
+                  </section>
+                )}
 
                 {(r.operaciones || []).length > 0 && (
                   <div className="mt-3 space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3">
@@ -744,7 +810,7 @@ export default function ClienteHistorialPage() {
                         {operation.conductor_telefono && (
                           <WhatsAppButton
                             telefono={operation.conductor_telefono}
-                            title={`WhatsApp de ${operation.conductor_nombre || "conductor"}`}
+                            title={`Contactar conductor ${operation.conductor_nombre || ""} · grupo ${operation.grupo_numero} · unidad ${operation.unidad_numero}`}
                             mensaje={`Hola, soy el cliente de la reserva #${r.id}, grupo ${operation.grupo_numero} unidad ${operation.unidad_numero}.`}
                           />
                         )}
@@ -846,21 +912,6 @@ export default function ClienteHistorialPage() {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between mt-3 flex-wrap gap-2">
-                  {Number(r.total) > 0 && <div className="flex items-center gap-1 text-emerald-600"><DollarSign size={14} /><span className="text-base font-black">${Number(r.total).toFixed(2)}</span></div>}
-                  {r.conductor_telefono && (
-                    <div className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2">
-                      <span className="text-[10px] font-bold text-emerald-900">¿Necesitas coordinar con {r.conductor_nombre || "el conductor"}?</span>
-                      <WhatsAppButton
-                        telefono={r.conductor_telefono}
-                        variant="full"
-                        title={`WhatsApp de ${r.conductor_nombre || "conductor"}`}
-                        mensaje={`Hola, soy el cliente de la reserva #${r.id} de Turesma.`}
-                      />
-                    </div>
-                  )}
-                </div>
-
                 {/* ESTADO DE PAGO / BOTÓN PARA PAGAR */}
                 {Number(r.total) > 0 && r.estado_pago === "reembolsado" && (
                   <div className="mt-3 flex items-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-[10px] font-black uppercase tracking-widest text-violet-700">
@@ -869,24 +920,31 @@ export default function ClienteHistorialPage() {
                   </div>
                 )}
                 {Number(r.total) > 0 && !["cancelada"].includes(r.estado) && (
-                  <div className="mt-3 flex items-center justify-between gap-2 flex-wrap">
-                    <span className={`flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-full border ${pagoStyle.cls}`}>
-                      <pagoStyle.icon size={12} />
-                      {pagoCompleto ? "Pagado completo" : montoPagado > 0 ? `Abono: $${montoPagado.toFixed(2)} · Falta: $${saldoPendiente.toFixed(2)}` : pagoStyle.label}
-                    </span>
-                    {r.estado !== "cancelada" && (
+                  <section aria-label="Resumen de pago" className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Total de la reserva</p>
+                        <p className="mt-1 flex items-center gap-1 text-lg font-black text-emerald-700">
+                          <DollarSign size={16} />${Number(r.total).toFixed(2)}
+                        </p>
+                      </div>
+                      <span className={`inline-flex items-center gap-1.5 self-start rounded-full border px-3 py-1.5 text-[10px] font-black uppercase tracking-widest sm:self-center ${pagoStyle.cls}`}>
+                        <pagoStyle.icon size={12} />
+                        {pagoCompleto ? "Pagado completo" : montoPagado > 0 ? `Abono: $${montoPagado.toFixed(2)} · Falta: $${saldoPendiente.toFixed(2)}` : pagoStyle.label}
+                      </span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-200 pt-3">
                       <button
                         onClick={() => void descargarProforma(r.id)}
                         disabled={downloadingProformaId === r.id}
-                        className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black uppercase tracking-widest transition-all disabled:opacity-60"
+                        className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-[10px] font-black uppercase tracking-widest text-slate-700 shadow-sm transition-all hover:bg-slate-100 disabled:opacity-60"
                       >
                         {downloadingProformaId === r.id ? <Loader2 size={13} className="animate-spin" /> : <FileDown size={13} />}
                         Ver proforma
                       </button>
-                    )}
                     {requierePago && (
                       <button onClick={() => setPagoReserva(r)}
-                        className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#E31E24] hover:bg-black text-white text-[10px] font-black uppercase tracking-widest transition-all">
+                        className="flex items-center gap-2 rounded-xl bg-[#E31E24] px-4 py-2.5 text-[10px] font-black uppercase tracking-widest text-white transition-all hover:bg-black">
                         <CreditCard size={13} /> Pagar mi reserva
                       </button>
                     )}
@@ -894,13 +952,14 @@ export default function ClienteHistorialPage() {
                       <button
                         onClick={() => descargarOrdenCompra(r.id)}
                         disabled={downloadingOrderId === r.id}
-                        className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-[10px] font-black uppercase tracking-widest transition-all disabled:opacity-60"
+                        className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-[10px] font-black uppercase tracking-widest text-white transition-all hover:bg-black disabled:opacity-60"
                       >
                         {downloadingOrderId === r.id ? <Loader2 size={13} className="animate-spin" /> : <FileDown size={13} />}
                         Descargar orden de compra
                       </button>
                     )}
-                  </div>
+                    </div>
+                  </section>
                 )}
 
                 {r.estado === "finalizada" && !pagoCompletoConfirmado && (
@@ -997,7 +1056,7 @@ export default function ClienteHistorialPage() {
                     </button>
                   )
                 ) : null}
-              </div>
+              </article>
             );
           })}
         </div>

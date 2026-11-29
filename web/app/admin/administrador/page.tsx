@@ -19,6 +19,7 @@ type AdminUser = {
   email: string;
   rol: string;
   telefono?: string | null;
+  whatsapp_laboral?: string | null;
   activo: boolean;
   creado_en: string;
 };
@@ -37,7 +38,7 @@ export default function AdminAdministradorPage() {
   const [saving, setSaving] = useState(false);
   const [passModal, setPassModal] = useState<number | null>(null);
   const [newPass, setNewPass] = useState("");
-  const [form, setForm] = useState({ nombre: "", email: "", telefono: "", password: "" });
+  const [form, setForm] = useState({ nombre: "", email: "", telefono: "", whatsapp_laboral: "", password: "" });
   const currentUser = getStoredUser();
   const load = async (silencioso = false) => {
     if (!silencioso) setLoading(true);
@@ -53,13 +54,13 @@ export default function AdminAdministradorPage() {
   useAutoRefresh(() => load(true), { enabled: !checkingSession, immediate: false });
 
   const openNew = () => {
-    setForm({ nombre: "", email: "", telefono: "", password: "" });
+    setForm({ nombre: "", email: "", telefono: "", whatsapp_laboral: "", password: "" });
     setEditId(null);
     setModal(true);
   };
 
   const openEdit = (a: AdminUser) => {
-    setForm({ nombre: a.nombre, email: a.email, telefono: a.telefono || "", password: "" });
+    setForm({ nombre: a.nombre, email: a.email, telefono: a.telefono || "", whatsapp_laboral: a.whatsapp_laboral || "", password: "" });
     setEditId(a.id);
     setModal(true);
   };
@@ -72,6 +73,7 @@ export default function AdminAdministradorPage() {
         nombre: form.nombre,
         email: form.email,
         telefono: form.telefono,
+        whatsapp_laboral: form.whatsapp_laboral,
         rol: "admin",
         ...(!editId ? { password: form.password || form.email + "Admin123" } : {}),
       });
@@ -186,6 +188,9 @@ export default function AdminAdministradorPage() {
                             {a.nombre}
                             {a.id === currentUser?.id && <span className="text-[9px] font-black bg-green-100 text-green-700 border border-green-200 px-2 py-0.5 rounded-full uppercase">Tú</span>}
                           </p>
+                          <p className="mt-1 text-[10px] text-slate-500">
+                            WhatsApp laboral: {a.whatsapp_laboral || "Sin configurar"}
+                          </p>
                         </div>
                       </div>
                     </td>
@@ -239,6 +244,11 @@ export default function AdminAdministradorPage() {
               <div>
                 <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5 block">Teléfono</label>
                 <input className={INPUT} type="tel" required value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} placeholder="099 123 4567" />
+              </div>
+              <div>
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5 block">WhatsApp laboral para clientes</label>
+                <input className={INPUT} type="tel" maxLength={50} value={form.whatsapp_laboral} onChange={(e) => setForm({ ...form, whatsapp_laboral: e.target.value })} placeholder="099 123 4567" />
+                <p className="mt-1 text-[10px] text-slate-500">Este número se compartirá con clientes asignados a este administrador.</p>
               </div>
               {!editId && (
                 <div>

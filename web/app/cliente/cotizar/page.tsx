@@ -38,7 +38,7 @@ type Cotizacion = {
   respuesta_admin?: string | null; reserva_id?: number | null; creado_en: string;
   vehiculo_placa?: string | null; vehiculo_modelo?: string | null;
   num_viajes?: number | null; distancia_km?: number | null; precio_desglose?: any;
-  responsable_admin_id?: number | null; responsable_admin_nombre?: string | null;
+  responsable_admin_id?: number | null; responsable_admin_nombre?: string | null; responsable_admin_whatsapp?: string | null;
 };
 type CustomServiceGroup = {
   cantidad_vehiculos: string;
@@ -168,6 +168,7 @@ export default function ClienteCotizarPage() {
   const [formErr, setFormErr] = useState("");
   const [route, setRoute] = useState<RutaCalculada | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
+  const [routeError, setRouteError] = useState("");
   const categorias = Array.from(
     vehiculos.reduce((result, vehiculo) => {
       const tipo = String(vehiculo.tipo || "van").trim().toLowerCase();
@@ -212,10 +213,18 @@ export default function ClienteCotizarPage() {
   const [focusSignal, setFocusSignal] = useState(0);
   const startBookingTour = typeof window !== "undefined"
     && new URLSearchParams(window.location.search).get("guia") === "reserva";
+  const resetRouteEstimate = () => {
+    setRoute(null);
+    setRouteError("");
+    setRouteLoading(false);
+    setForm(current => ({ ...current, hora_llegada_estimada: "" }));
+  };
   const onMapChange = (which: "origin" | "destination", val: Punto) => {
+    resetRouteEstimate();
     if (which === "origin") setOrigin(val); else setDestination(val);
   };
   const toggleItineraryMode = (enabled: boolean) => {
+    resetRouteEstimate();
     setModoItinerario(enabled);
     if (enabled) {
       setItineraryDestinations(destination
@@ -247,6 +256,7 @@ export default function ClienteCotizarPage() {
         try {
           const { latitude, longitude } = pos.coords;
           const label = await reverseGeocode(latitude, longitude);
+          resetRouteEstimate();
           setOrigin({ lat: latitude, lng: longitude, label });
           setFocusSignal((s) => s + 1);
         } catch {
@@ -411,21 +421,31 @@ export default function ClienteCotizarPage() {
   }, [checkingSession, userId]);
 
   useEffect(() => {
-    if (modoItinerario) { setRoute(null); return; }
-    if (!origin || !destination) { setRoute(null); return; }
+    if (modoItinerario || !origin || !destination) return;
     let cancelled = false;
     setRouteLoading(true);
-    calcularRuta(origin, destination).then(result => { if (!cancelled) setRoute(result); }).finally(() => { if (!cancelled) setRouteLoading(false); });
+    setRouteError("");
+    calcularRuta(origin, destination).then(result => {
+      if (cancelled) return;
+      const validRoute = result
+        && Number.isFinite(result.duracionMin)
+        && result.duracionMin > 0
+        && Number.isFinite(result.distanciaKm)
+        ? result
+        : null;
+      setRoute(validRoute);
+      setForm(current => ({
+        ...current,
+        hora_llegada_estimada: validRoute && current.hora_salida
+          ? sumarMinutosHora(current.hora_salida, validRoute.duracionMin)
+          : "",
+      }));
+      if (!validRoute) setRouteError("No se pudo calcular la duración de la ruta. Indica la llegada estimada manualmente.");
+    }).finally(() => {
+      if (!cancelled) setRouteLoading(false);
+    });
     return () => { cancelled = true; };
   }, [origin, destination, modoItinerario]);
-
-  useEffect(() => {
-    if (!route || !form.hora_salida) return;
-    setForm(current => ({
-      ...current,
-      hora_llegada_estimada: sumarMinutosHora(current.hora_salida, route.duracionMin),
-    }));
-  }, [route, form.hora_salida]);
 
   useAutoRefresh(() => {
     loadVehiculos();
@@ -1164,7 +1184,16 @@ export default function ClienteCotizarPage() {
                     id="hora-salida"
                     type="time"
                     value={form.hora_salida}
-                    onChange={e => setForm(p => ({ ...p, hora_salida: e.target.value, hora_llegada_estimada: "" }))}
+                    onChange={e => {
+                      const horaSalida = e.target.value;
+                      setForm(p => ({
+                        ...p,
+                        hora_salida: horaSalida,
+                        hora_llegada_estimada: route && horaSalida && Number.isFinite(route.duracionMin) && route.duracionMin > 0
+                          ? sumarMinutosHora(horaSalida, route.duracionMin)
+                          : "",
+                      }));
+                    }}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-bold text-slate-700 outline-none focus:border-[#E31E24]"
                   />
                   <p className="text-[11px] text-slate-500">Indica la hora en que deseas iniciar el viaje.</p>
@@ -1184,7 +1213,11 @@ export default function ClienteCotizarPage() {
                   <p className="text-[11px] text-slate-500">
                     {modoItinerario
                       ? "Opcional. Puedes indicar horarios por destino si ya los conoces."
-                      : "Se calcula con la ruta estimada y puedes ajustarla. Si pasa de medianoche, se considera el día siguiente."}
+                      : routeLoading
+                        ? "Calculando la llegada estimada según la ruta..."
+                        : routeError && !route
+                          ? "No se pudo obtener la duración de la ruta; puedes completar esta hora manualmente."
+                          : "Se calcula automáticamente con la ruta y la hora de salida; puedes ajustarla. Si pasa de medianoche, se considera el día siguiente."}
                   </p>
                 </div>
               </div>
@@ -1255,11 +1288,18 @@ export default function ClienteCotizarPage() {
                     origin={origin}
                     destination={destination}
                     onChange={onMapChange}
-                    onClear={(which) => (which === "origin" ? setOrigin(null) : setDestination(null))}
+                    onClear={(which) => {
+                      resetRouteEstimate();
+                      if (which === "origin") setOrigin(null); else setDestination(null);
+                    }}
                     focusDestinationSignal={focusSignal}
                   />
                   <div className="rounded-2xl border border-sky-200 bg-sky-50 p-3 text-xs font-bold text-sky-800">
-                    {routeLoading ? "Calculando distancia por carretera…" : route ? `Distancia estimada: ${route.distanciaKm.toFixed(1)} km · Duración: ${formatDuracion(route.duracionMin)}` : "Marca ambos puntos para calcular la distancia."}
+                    {routeLoading
+                      ? "Calculando distancia por carretera…"
+                      : route
+                        ? `Distancia estimada: ${route.distanciaKm.toFixed(1)} km · Duración: ${formatDuracion(route.duracionMin)}`
+                        : routeError || "Marca ambos puntos para calcular la distancia."}
                   </div>
                   <button type="button" onClick={() => toggleItineraryMode(true)}
                     className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs font-black text-blue-800 transition hover:bg-blue-100">
@@ -1475,7 +1515,7 @@ export default function ClienteCotizarPage() {
                             Tu contacto de Turesma: <strong>{cot.responsable_admin_nombre}</strong>
                           </p>
                           <WhatsAppButton
-                            telefono={TURESMA_WHATSAPP_NUMBER}
+                            telefono={cot.responsable_admin_whatsapp || TURESMA_WHATSAPP_NUMBER}
                             variant="full"
                             title="Contactar a Turesma por tu cotización"
                             mensaje={`Hola Turesma, necesito ayuda con mi cotización #${cot.id}. Mi administrador responsable es ${cot.responsable_admin_nombre}.`}

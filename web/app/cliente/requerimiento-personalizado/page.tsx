@@ -20,7 +20,7 @@ type Group = {
 };
 type Request = {
   id: number; organizacion?: string | null; cantidad_vehiculos: number; estado: string;
-  responsable_admin_id?: number | null; responsable_admin_nombre?: string | null;
+  responsable_admin_id?: number | null; responsable_admin_nombre?: string | null; responsable_admin_whatsapp?: string | null;
   precio_final?: number | null; reserva_id?: number | null; respuesta_admin?: string | null;
   estado_despacho?: string | null; reserva_estado_pago?: string | null;
   service_groups?: Array<{
@@ -315,7 +315,7 @@ export default function ClienteRequerimientoPersonalizadoPage() {
             {request.responsable_admin_nombre && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
               <p className="text-xs font-semibold text-emerald-900">Tu contacto de Turesma: <strong>{request.responsable_admin_nombre}</strong></p>
               <WhatsAppButton
-                telefono={TURESMA_WHATSAPP_NUMBER}
+                telefono={request.responsable_admin_whatsapp || TURESMA_WHATSAPP_NUMBER}
                 variant="full"
                 title="Contactar a Turesma por tu requerimiento"
                 mensaje={`Hola Turesma, necesito ayuda con mi requerimiento #${request.id}. Mi administrador responsable es ${request.responsable_admin_nombre}.`}

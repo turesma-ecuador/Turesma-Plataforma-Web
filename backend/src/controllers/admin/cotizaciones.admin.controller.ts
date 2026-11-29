@@ -713,6 +713,11 @@ const listarMisCotizaciones = async (req: any, res: any) => {
     const result = await pool.query(
       `SELECT c.*,
               responsable.nombre AS responsable_admin_nombre,
+             CASE
+               WHEN responsable.activo = true AND responsable.rol IN ('admin', 'operativo')
+               THEN responsable.whatsapp_laboral
+               ELSE NULL
+             END AS responsable_admin_whatsapp,
               r.estado AS reserva_estado,
               v.placa AS vehiculo_placa,
               v.modelo AS vehiculo_modelo

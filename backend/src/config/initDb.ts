@@ -72,6 +72,7 @@ const initDatabase = async () => {
     ADD COLUMN IF NOT EXISTS edad INT,
     ADD COLUMN IF NOT EXISTS capacidad_pasajeros INT,
     ADD COLUMN IF NOT EXISTS telefono VARCHAR(50),
+    ADD COLUMN IF NOT EXISTS whatsapp_laboral VARCHAR(50),
     ADD COLUMN IF NOT EXISTS imagen_url VARCHAR(600);
   `);
 

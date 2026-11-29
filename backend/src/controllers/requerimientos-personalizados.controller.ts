@@ -172,6 +172,11 @@ const listarMisRequerimientos = async (req: any, res: any) => {
               r.fecha_servicio, r.fecha_fin, r.hora_salida, r.origen, r.destino, r.detalles, r.estado,
               r.precio_final, r.reserva_id, r.respuesta_admin, r.estado_despacho,
               r.responsable_admin_id, responsable.nombre AS responsable_admin_nombre,
+              CASE
+                WHEN responsable.activo = true AND responsable.rol IN ('admin', 'operativo')
+                THEN responsable.whatsapp_laboral
+                ELSE NULL
+              END AS responsable_admin_whatsapp,
               r.aceptado_en,
               b.estado_pago AS reserva_estado_pago,
               COALESCE((
