@@ -14,7 +14,7 @@ const { prepararDespachoRequerimiento } = require("../config/requerimientosDespa
 const { resolveStoredUploadPath } = require("../config/storage");
 const { aplicarCambioDestinoTrasPago } = require("./cambios-destino.controller");
 
-const METODOS_VALIDOS = ["transferencia", "link_pago", "payphone"];
+const METODOS_VALIDOS = ["transferencia", "link_pago"];
 
 const getPaymentInfo = async (reservaId: number, userId: number) => {
   const result = await pool.query(
@@ -25,6 +25,9 @@ const getPaymentInfo = async (reservaId: number, userId: number) => {
 };
 
 const validarMonto = (reserva: any, monto: number) => {
+  if (Math.abs(monto * 100 - Math.round(monto * 100)) > 1e-7) {
+    throw new Error("El monto debe tener como máximo dos decimales");
+  }
   const remaining = Math.max(0, Number(reserva.total) - Number(reserva.monto_pagado));
   if (monto < remaining - 0.01) throw new Error(`Debes pagar el total pendiente de $${remaining.toFixed(2)}`);
   if (monto > remaining + 0.01) throw new Error(`El pago no puede superar el saldo de $${remaining.toFixed(2)}`);
@@ -176,41 +179,74 @@ const confirmarPagoPayphone = async (req: any, res: any) => {
 const crearPagoReserva = async (req: any, res: any) => {
   const userId = req.user?.id;
   const reservaId = Number(req.params.id);
-  const monto = Number(req.body.monto);
-  const metodo = String(req.body.metodo || "transferencia").toLowerCase();
-  const comprobanteUrl = typeof req.body.comprobante_url === "string" ? req.body.comprobante_url.trim() : "";
+  const monto = Number(req.body?.monto);
+  const metodo = String(req.body?.metodo || "transferencia").trim().toLowerCase();
+  const comprobanteUrl = typeof req.body?.comprobante_url === "string" ? req.body.comprobante_url.trim() : "";
 
   if (!userId) return res.status(401).json({ error: "No autenticado" });
   if (!Number.isInteger(reservaId) || reservaId <= 0) return res.status(400).json({ error: "ID de reserva inválido" });
   if (!Number.isFinite(monto) || monto <= 0) return res.status(400).json({ error: "Ingresa un monto válido" });
   if (!METODOS_VALIDOS.includes(metodo)) return res.status(400).json({ error: "Método de pago inválido" });
-  if (metodo !== "payphone" && !comprobanteUrl) return res.status(400).json({ error: "Debes adjuntar una imagen del comprobante" });
+  if (!comprobanteUrl) return res.status(400).json({ error: "Debes adjuntar una imagen del comprobante" });
 
+  let client: any;
+  let saved: any;
   try {
-    const check = await getPaymentInfo(reservaId, userId);
-    if (!check) return res.status(404).json({ error: "Reserva no encontrada" });
-    if (check.estado === "cancelada") return res.status(400).json({ error: "Esta reserva está cancelada" });
-    validarMonto(check, monto);
+    client = await pool.connect();
+    await client.query("BEGIN");
+    const reservationResult = await client.query(
+      `SELECT id, usuario_id, estado, total, COALESCE(monto_pagado, 0) AS monto_pagado
+       FROM reservas WHERE id = $1 AND usuario_id = $2 FOR UPDATE`,
+      [reservaId, userId]
+    );
+    if (!reservationResult.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Reserva no encontrada" });
+    }
+    const reserva = reservationResult.rows[0];
+    if (["cancelada", "finalizada"].includes(reserva.estado)) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "Esta reserva no admite pagos" });
+    }
+    try {
+      validarMonto(reserva, monto);
+    } catch (error) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: error instanceof Error ? error.message : "El monto del pago no es válido" });
+    }
+    const pendingPayment = await client.query(
+      "SELECT id FROM pagos_reserva WHERE reserva_id = $1 AND estado = 'pendiente' LIMIT 1",
+      [reservaId]
+    );
+    if (pendingPayment.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "Ya hay un comprobante pendiente de revisión para esta reserva" });
+    }
 
-    const result = await pool.query(
+    const result = await client.query(
       `INSERT INTO pagos_reserva (reserva_id, usuario_id, monto, metodo, comprobante_url, estado)
        VALUES ($1, $2, $3, $4, $5, 'pendiente')
        RETURNING *`,
       [reservaId, userId, monto, metodo, comprobanteUrl]
     );
+    saved = result.rows[0];
+    await client.query("COMMIT");
 
     await notificarAdminsPorReserva(
       userId,
       `Nuevo comprobante de pago recibido para la reserva #${reservaId} ($${monto.toFixed(2)}). Pendiente de revisión.`,
       "pago",
-      Number(result.rows[0].id),
+      Number(saved.id),
       reservaId
     );
 
-    return res.status(201).json({ message: "Comprobante enviado. El administrador lo revisará pronto.", data: result.rows[0] });
+    return res.status(201).json({ message: "Comprobante enviado. El administrador lo revisará pronto.", data: saved });
   } catch (error) {
+    if (client) await client.query("ROLLBACK");
     console.error("Error registrando pago:", error);
     return res.status(500).json({ error: "Error interno del servidor" });
+  } finally {
+    client?.release();
   }
 };
 

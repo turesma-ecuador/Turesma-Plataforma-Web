@@ -371,7 +371,11 @@ const aprobarPago = async (req: any, res: any) => {
     if (pago.rowCount === 0) return res.status(404).json({ error: "Pago no encontrado" });
     if (pago.rows[0].estado !== "pendiente") return res.status(400).json({ error: "Este pago ya fue revisado" });
 
-    await pool.query("UPDATE pagos_reserva SET estado = 'aprobado', revisado_en = NOW() WHERE id = $1", [pagoId]);
+    const updated = await pool.query(
+      "UPDATE pagos_reserva SET estado = 'aprobado', revisado_en = NOW() WHERE id = $1 AND estado = 'pendiente' RETURNING id",
+      [pagoId]
+    );
+    if (!updated.rowCount) return res.status(409).json({ error: "Este pago ya fue revisado" });
     const { montoPagado, estadoPago, reservaConfirmada } = await recalcularEstadoPago(pago.rows[0].reserva_id, req.user?.id);
 
     const monto = Number(pago.rows[0].monto).toFixed(2);
@@ -405,10 +409,11 @@ const rechazarPago = async (req: any, res: any) => {
     if (pago.rowCount === 0) return res.status(404).json({ error: "Pago no encontrado" });
     if (pago.rows[0].estado !== "pendiente") return res.status(400).json({ error: "Este pago ya fue revisado" });
 
-    await pool.query(
-      "UPDATE pagos_reserva SET estado = 'rechazado', notas_admin = $1, revisado_en = NOW() WHERE id = $2",
+    const updated = await pool.query(
+      "UPDATE pagos_reserva SET estado = 'rechazado', notas_admin = $1, revisado_en = NOW() WHERE id = $2 AND estado = 'pendiente' RETURNING id",
       [notas, pagoId]
     );
+    if (!updated.rowCount) return res.status(409).json({ error: "Este pago ya fue revisado" });
     await crearNotificacion(
       req.user?.id,
       pago.rows[0].usuario_id,

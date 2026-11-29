@@ -3,6 +3,8 @@ const test = require("node:test");
 
 const queries = [];
 let currentReservation;
+let pendingPaymentRows = [];
+let activeOperationRows = [];
 
 const pool = {
   async query(sql, params = []) {
@@ -21,8 +23,10 @@ const pool = {
     if (query.startsWith("select * from reservas")) {
       return { rows: [{ ...currentReservation }], rowCount: 1 };
     }
-    if (query.startsWith("select id from pagos_reserva") || query.startsWith("select id from operaciones")) {
-      return { rows: [], rowCount: 0 };
+    if (query.startsWith("select id from pagos_reserva")) return { rows: pendingPaymentRows, rowCount: pendingPaymentRows.length };
+    if (query.startsWith("select id from operaciones")) return { rows: activeOperationRows, rowCount: activeOperationRows.length };
+    if (query.startsWith("select id, usuario_id, total, estado, estado_pago, estado_operativo, recogido from reservas")) {
+      return currentReservation ? { rows: [{ ...currentReservation }], rowCount: 1 } : { rows: [], rowCount: 0 };
     }
     if (query.startsWith("select id from usuarios")) {
       return { rows: [{ id: 7 }], rowCount: 1 };
@@ -34,10 +38,23 @@ const pool = {
       return { rows: [{ id: 89, valor_ofrecido: null }], rowCount: 1 };
     }
     if (query.startsWith("insert into reserva_historial")) return { rows: [], rowCount: 1 };
+    if (query.startsWith("with affected as")) return { rows: [], rowCount: 0 };
+    if (query.startsWith("update reservas set estado = $1")) {
+      currentReservation.estado = params[0];
+      currentReservation.estado_operativo = params[2] ? "cancelada" : currentReservation.estado_operativo;
+      return {
+        rows: [{ id: currentReservation.id, estado: currentReservation.estado, estado_operativo: currentReservation.estado_operativo }],
+        rowCount: 1,
+      };
+    }
+    if (["begin", "commit", "rollback"].includes(query)) return { rows: [], rowCount: 0 };
     if (query.startsWith("update reservas set")) {
       return { rows: [{ id: 55 }], rowCount: 1 };
     }
     throw new Error(`Unexpected query: ${query}`);
+  },
+  async connect() {
+    return { query: this.query.bind(this), release() {} };
   },
 };
 
@@ -74,7 +91,7 @@ installMock("../dist/config/pricing", {
   calculateQuote() { return { total: 0 }; },
 });
 
-const { crearReserva, editarReserva } = require("../dist/controllers/admin/catalogo-reservas.admin.controller");
+const { actualizarEstadoViaje, crearReserva, editarReserva } = require("../dist/controllers/admin/catalogo-reservas.admin.controller");
 const { crearCotizacion } = require("../dist/controllers/admin/cotizaciones.admin.controller");
 
 const response = () => ({
@@ -344,6 +361,8 @@ test("rechaza entradas inválidas de cotización antes de guardar", async (t) =>
 });
 
 test("edita los detalles operativos usando el parámetro SQL correcto", async () => {
+  pendingPaymentRows = [];
+  activeOperationRows = [];
   currentReservation = {
     id: 55,
     usuario_id: 7,
@@ -385,4 +404,247 @@ test("edita los detalles operativos usando el parámetro SQL correcto", async ()
   assert.ok(match);
   assert.equal(update.params[Number(match[1]) - 1], "2026-07-08");
   assert.equal(update.params.at(-1), 55);
+});
+
+test("actualiza fechas y horas de una reserva sin pago cuando no hay operaciones activas", async () => {
+  pendingPaymentRows = [];
+  activeOperationRows = [];
+  currentReservation = {
+    id: 55,
+    usuario_id: 7,
+    tour_id: null,
+    conductor_id: null,
+    vehiculo_id: null,
+    fecha_reserva: "2026-07-01",
+    fecha_salida: "2026-07-06 09:30:00",
+    fecha_llegada: "2026-07-06 14:00:00",
+    fecha_servicio: "2026-07-06 09:30:00",
+    fecha_fin: null,
+    fecha_regreso: null,
+    hora_salida: "09:30",
+    hora_regreso: null,
+    num_personas: 3,
+    num_viajes: 1,
+    modalidad_servicio: "dia",
+    duracion_horas: null,
+    duracion_estimada_minutos: null,
+    tipo_vehiculo: "van",
+    total: 250,
+    estado: "pendiente_pago",
+    estado_pago: "pendiente",
+    estado_operativo: null,
+    monto_pagado: 0,
+    origen: "Quito",
+    destino: "Baños",
+    notas: null,
+  };
+  queries.length = 0;
+  const res = response();
+  await editarReserva({
+    params: { id: "55" },
+    body: {
+      fecha_salida: "2026-07-07T10:15",
+      fecha_llegada: "2026-07-07T12:45",
+      fecha_servicio: "2026-07-07T10:15",
+      hora_salida: "10:15",
+    },
+  }, res);
+
+  assert.equal(res.statusCode, 200);
+  const update = queries.find(({ query }) => query.startsWith("update reservas set"));
+  assert.ok(update);
+  const columns = update.query.match(/set (.+?) where id =/)[1];
+  const valueFor = (column) => {
+    const placeholder = Number(columns.match(new RegExp(`${column} = \\$(\\d+)`))?.[1]);
+    return update.params[placeholder - 1];
+  };
+  assert.equal(valueFor("fecha_salida"), "2026-07-07 10:15");
+  assert.equal(valueFor("fecha_servicio"), "2026-07-07 10:15");
+  assert.equal(valueFor("hora_salida"), "10:15");
+});
+
+test("impide cambiar los datos del servicio mientras hay un comprobante pendiente", async () => {
+  pendingPaymentRows = [{ id: 900 }];
+  activeOperationRows = [];
+  currentReservation = {
+    id: 55,
+    usuario_id: 7,
+    tour_id: null,
+    conductor_id: null,
+    vehiculo_id: null,
+    fecha_reserva: "2026-07-01",
+    fecha_salida: "2026-07-06 09:30:00",
+    fecha_llegada: "2026-07-06 14:00:00",
+    fecha_servicio: "2026-07-06 09:30:00",
+    fecha_fin: null,
+    fecha_regreso: null,
+    hora_salida: "09:30",
+    hora_regreso: null,
+    num_personas: 3,
+    num_viajes: 1,
+    modalidad_servicio: "dia",
+    duracion_horas: null,
+    duracion_estimada_minutos: null,
+    tipo_vehiculo: "van",
+    total: 250,
+    estado: "pendiente_pago",
+    estado_pago: "pendiente",
+    estado_operativo: null,
+    monto_pagado: 0,
+    origen: "Quito",
+    destino: "Baños",
+    notas: null,
+  };
+  queries.length = 0;
+  const res = response();
+  await editarReserva({ params: { id: "55" }, body: { ...reservationBody, num_personas: 4 } }, res);
+
+  assert.equal(res.statusCode, 409);
+  assert.match(res.body.error, /comprobantes de pago pendientes/i);
+  assert.equal(queries.some(({ query }) => query.startsWith("update reservas set")), false);
+  pendingPaymentRows = [];
+});
+
+test("bloquea un cambio de fecha si el despacho ya tiene operaciones activas", async () => {
+  pendingPaymentRows = [];
+  activeOperationRows = [{ id: 901 }];
+  currentReservation = {
+    id: 55,
+    usuario_id: 7,
+    tour_id: null,
+    conductor_id: null,
+    vehiculo_id: null,
+    fecha_reserva: "2026-07-01",
+    fecha_salida: "2026-07-06 09:30:00",
+    fecha_llegada: "2026-07-06 14:00:00",
+    fecha_servicio: "2026-07-06 09:30:00",
+    fecha_fin: null,
+    fecha_regreso: null,
+    hora_salida: "09:30",
+    hora_regreso: null,
+    num_personas: 3,
+    num_viajes: 1,
+    modalidad_servicio: "dia",
+    duracion_horas: null,
+    duracion_estimada_minutos: null,
+    tipo_vehiculo: "van",
+    total: 250,
+    estado: "pendiente_pago",
+    estado_pago: "pendiente",
+    estado_operativo: null,
+    monto_pagado: 0,
+    origen: "Quito",
+    destino: "Baños",
+    notas: null,
+  };
+  queries.length = 0;
+  const res = response();
+  await editarReserva({
+    params: { id: "55" },
+    body: {
+      fecha_salida: "2026-07-07T10:15",
+      fecha_llegada: "2026-07-07T12:45",
+      fecha_servicio: "2026-07-07T10:15",
+      hora_salida: "10:15",
+    },
+  }, res);
+
+  assert.equal(res.statusCode, 409);
+  assert.match(res.body.error, /operaciones activas/i);
+  assert.equal(queries.some(({ query }) => query.startsWith("update reservas set")), false);
+  activeOperationRows = [];
+});
+
+test("no confirma una reserva pendiente de pago, pero permite cancelarla sin reembolso", async () => {
+  pendingPaymentRows = [];
+  activeOperationRows = [];
+  currentReservation = {
+    id: 55,
+    usuario_id: 7,
+    total: 250,
+    estado: "pendiente_pago",
+    estado_pago: "pendiente",
+    estado_operativo: null,
+    recogido: false,
+    monto_pagado: 0,
+  };
+  queries.length = 0;
+  const confirmation = response();
+  await actualizarEstadoViaje({ params: { id: "55" }, body: { estado: "confirmada" }, user: { id: 11 } }, confirmation);
+
+  assert.equal(confirmation.statusCode, 400);
+  assert.match(confirmation.body.error, /sin el pago completo confirmado/i);
+  assert.equal(queries.some(({ query }) => query.startsWith("update reservas set estado = $1")), false);
+
+  queries.length = 0;
+  const cancellation = response();
+  await actualizarEstadoViaje({ params: { id: "55" }, body: { estado: "cancelada" }, user: { id: 11 } }, cancellation);
+  assert.equal(cancellation.statusCode, 200);
+  assert.equal(currentReservation.estado, "cancelada");
+  assert.equal(currentReservation.estado_pago, "pendiente");
+  assert.equal(queries.some(({ query }) => query.startsWith("insert into reembolsos_reserva")), false);
+  assert.equal(queries.some(({ query }) => query.startsWith("update pagos_reserva")), false);
+});
+
+test("rechaza fechas y horas de servicio inválidas sin cambiar la reserva", async (t) => {
+  const cases = [
+    ["fecha de salida inexistente", { fecha_salida: "2026-02-30T10:15" }, /fechas y horas válidas/i],
+    ["llegada anterior a la salida", { fecha_llegada: "2026-07-07T09:00" }, /llegada estimada no puede ser anterior/i],
+    ["fecha de regreso inexistente", { fecha_regreso: "2026-02-30", hora_regreso: "17:00" }, /revisa las fechas y horas/i],
+    ["regreso sin hora", { fecha_regreso: "2026-07-08", hora_regreso: "" }, /fecha y la hora de regreso/i],
+    ["modalidad inválida", { modalidad_servicio: "semanal" }, /modalidad del servicio no es válida/i],
+    ["fecha final anterior al inicio", { modalidad_servicio: "varios_dias", fecha_fin: "2026-07-06" }, /fecha final debe ser posterior/i],
+  ];
+
+  for (const [name, overrides, expectedError] of cases) {
+    await t.test(name, async () => {
+      pendingPaymentRows = [];
+      activeOperationRows = [];
+      currentReservation = {
+        id: 55,
+        usuario_id: 7,
+        tour_id: null,
+        conductor_id: null,
+        vehiculo_id: null,
+        fecha_reserva: "2026-07-01",
+        fecha_salida: "2026-07-06 09:30:00",
+        fecha_llegada: "2026-07-06 14:00:00",
+        fecha_servicio: "2026-07-06 09:30:00",
+        fecha_fin: null,
+        fecha_regreso: null,
+        hora_salida: "09:30",
+        hora_regreso: null,
+        num_personas: 3,
+        num_viajes: 1,
+        modalidad_servicio: "dia",
+        duracion_horas: null,
+        duracion_estimada_minutos: null,
+        tipo_vehiculo: "van",
+        total: 250,
+        estado: "pendiente_pago",
+        estado_pago: "pendiente",
+        estado_operativo: null,
+        monto_pagado: 0,
+        origen: "Quito",
+        destino: "Baños",
+        notas: null,
+      };
+      queries.length = 0;
+      const res = response();
+      await editarReserva({
+        params: { id: "55" },
+        body: {
+          fecha_salida: "2026-07-07T10:15",
+          fecha_llegada: "2026-07-07T12:45",
+          fecha_servicio: "2026-07-07T10:15",
+          hora_salida: "10:15",
+          ...overrides,
+        },
+      }, res);
+
+      assert.equal(res.statusCode, 400);
+      assert.match(res.body.error, expectedError);
+      assert.equal(queries.some(({ query }) => query.startsWith("update reservas set")), false);
+    });
+  }
 });

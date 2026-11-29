@@ -95,7 +95,11 @@ const setup = (kind) => {
       queryLog.push({ query, params });
       if (query === "begin" || query === "commit" || query === "rollback") return { rows: [], rowCount: 0 };
       if (query.includes("from reservas where id = $1 and usuario_id = $2 for update")) {
-        return { rows: [reservation], rowCount: 1 };
+        if (scenario === "owner-missing") return { rows: [], rowCount: 0 };
+        const current = { ...reservation };
+        if (scenario === "pending-unpaid") current.estado = "pendiente_pago";
+        if (scenario === "started") current.estado_operativo = "en_curso";
+        return { rows: [current], rowCount: 1 };
       }
       if (query.includes("from solicitudes_reprogramacion s join reservas r")) {
         if (scenario === "accept") {
@@ -141,7 +145,7 @@ const setup = (kind) => {
         return { rows: hasGroupOperations ? [groupOperation] : [], rowCount: hasGroupOperations ? 1 : 0 };
       }
       if (query.includes("from solicitudes_reprogramacion") && query.includes("estado in ('pendiente_admin', 'propuesta_cliente')")) {
-        return { rows: [], rowCount: 0 };
+        return scenario === "duplicate" ? { rows: [{ id: 76 }], rowCount: 1 } : { rows: [], rowCount: 0 };
       }
       if (query.includes("insert into solicitudes_reprogramacion")) {
         return {
@@ -235,4 +239,75 @@ test("aceptar una alternativa aplica la fecha solo al grupo solicitado", async (
   assert.equal(operationUpdate.params[0], "2027-02-20");
   assert.equal(operationUpdate.params[1], "2027-02-10");
   assert.ok(queryLog.some(({ query }) => query.startsWith("update requerimientos_personalizados")));
+});
+
+test("valida fecha, hora y grupo antes de crear una solicitud", async (t) => {
+  const cases = [
+    ["fecha inexistente", { fecha: "2027-02-30", hora: "10:00" }],
+    ["fecha pasada", { fecha: "2020-01-01", hora: "10:00" }],
+    ["hora inválida", { fecha: "2027-02-20", hora: "24:00" }],
+    ["grupo no entero", { grupo_numero: 1.5, fecha: "2027-02-20", hora: "10:00" }],
+  ];
+
+  for (const [name, body] of cases) {
+    await t.test(name, async () => {
+      setup("create");
+      const res = response();
+      await crearSolicitudReprogramacion({
+        user: { id: 99 },
+        params: { id: "501" },
+        body,
+      }, res);
+
+      assert.equal(res.statusCode, 400);
+      assert.equal(queryLog.length, 0);
+    });
+  }
+});
+
+test("no permite reprogramar una reserva no pagada, iniciada o ajena", async (t) => {
+  const cases = [
+    ["reserva pendiente de pago", "pending-unpaid", 409],
+    ["viaje en curso", "started", 409],
+    ["reserva de otro cliente", "owner-missing", 404],
+  ];
+
+  for (const [name, kind, expectedStatus] of cases) {
+    await t.test(name, async () => {
+      setup(kind);
+      const res = response();
+      await crearSolicitudReprogramacion({
+        user: { id: 99 },
+        params: { id: "501" },
+        body: { fecha: "2027-02-20", hora: "10:00" },
+      }, res);
+
+      assert.equal(res.statusCode, expectedStatus);
+      assert.equal(queryLog.some(({ query }) => query.startsWith("insert into solicitudes_reprogramacion")), false);
+      assert.equal(queryLog.some(({ query }) => query.startsWith("update reservas")), false);
+    });
+  }
+});
+
+test("rechaza fecha y hora idénticas o una segunda solicitud de cambio abierta", async (t) => {
+  const cases = [
+    ["sin cambio real", "no-group", { fecha: "2027-02-10", hora: "08:00" }, 400],
+    ["solicitud duplicada", "duplicate", { fecha: "2027-02-20", hora: "10:00" }, 409],
+  ];
+
+  for (const [name, kind, body, expectedStatus] of cases) {
+    await t.test(name, async () => {
+      setup(kind);
+      const res = response();
+      await crearSolicitudReprogramacion({
+        user: { id: 99 },
+        params: { id: "501" },
+        body,
+      }, res);
+
+      assert.equal(res.statusCode, expectedStatus);
+      assert.equal(queryLog.some(({ query }) => query.startsWith("insert into solicitudes_reprogramacion")), false);
+      assert.equal(queryLog.some(({ query }) => query.startsWith("update reservas")), false);
+    });
+  }
 });
