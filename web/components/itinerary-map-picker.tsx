@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Loader2, MapPin, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Loader2, MapPin, Search, Trash2 } from "lucide-react";
 import { ensureLeaflet, reverseGeocode, searchLocations } from "../lib/leaflet";
 import type { Punto } from "./map-picker";
 
@@ -197,6 +197,11 @@ export function ItineraryMapPicker({
           {loadingSearch ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />} Buscar
         </button>
       </div>
+      <p className="text-xs leading-relaxed text-slate-600" role="status">
+        {mode === "origin" || !origin
+          ? "Busca el punto de salida y selecciónalo, o haz clic en el mapa."
+          : "Busca el siguiente destino y selecciónalo, o haz clic en el mapa. Se añadirá a la lista de abajo."}
+      </p>
       {results.length > 0 && (
         <ul className="max-h-40 overflow-auto rounded-xl border border-slate-200 bg-white">
           {results.map((point, index) => (
@@ -262,10 +267,6 @@ export function ItineraryMapPicker({
             </div>
           </section>
         ))}
-        <button type="button" onClick={() => setMode("destination")} disabled={!origin}
-          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-black text-blue-800 disabled:opacity-50">
-          <Plus size={14} /> Agregar otro destino (buscar o marcar en el mapa)
-        </button>
         <label className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs font-semibold text-slate-700">
           <input type="checkbox" checked={returnToOrigin} onChange={(event) => onReturnToOriginChange(event.target.checked)}
             className="mt-0.5 accent-blue-700" />

@@ -355,6 +355,15 @@ export default function ClienteCotizarPage() {
 
   const submitCustomRequest = async (event: FormEvent) => {
     event.preventDefault();
+    const overCapacityGroup = customRequest.grupos_servicio.find(group => {
+      const capacity = categorias.find(({ tipo }) => tipo === group.tipo_vehiculo)?.capacidad || 0;
+      return capacity > 0 && Number(group.pasajeros_por_vehiculo) > capacity;
+    });
+    if (overCapacityGroup) {
+      const capacity = categorias.find(({ tipo }) => tipo === overCapacityGroup.tipo_vehiculo)?.capacidad;
+      setCustomRequestError(`La categoría ${overCapacityGroup.tipo_vehiculo} admite hasta ${capacity} pasajeros por vehículo.`);
+      return;
+    }
     setSendingCustomRequest(true);
     setCustomRequestError("");
     setCustomRequestMessage("");
@@ -721,14 +730,21 @@ export default function ClienteCotizarPage() {
                           onChange={event => updateCustomServiceGroup(index, { tipo_vehiculo: event.target.value })}
                           className={INPUT + " capitalize"}>
                           <option value="">Selecciona una opción (opcional)</option>
-                          {categorias.map(({ tipo }) => <option key={tipo} value={tipo}>{tipo}</option>)}
+                          {categorias.map(({ tipo, capacidad }) => <option key={tipo} value={tipo}>{tipo} · hasta {capacidad} pasajeros</option>)}
                         </select>
                       </div>
                       <div className="space-y-1.5">
                         <label htmlFor={`custom-passengers-${index}`} className="text-[10px] font-black uppercase tracking-widest text-slate-500">Pasajeros por vehículo</label>
-                        <input id={`custom-passengers-${index}`} type="number" min={1} max={1000} value={group.pasajeros_por_vehiculo}
+                        <input id={`custom-passengers-${index}`} type="number" min={1}
+                          max={categorias.find(({ tipo }) => tipo === group.tipo_vehiculo)?.capacidad || 1000}
+                          required value={group.pasajeros_por_vehiculo}
                           onChange={event => updateCustomServiceGroup(index, { pasajeros_por_vehiculo: event.target.value })}
                           className={INPUT} placeholder="Ej: 40" />
+                        <p className="text-[10px] leading-relaxed text-slate-500">
+                          {categorias.find(({ tipo }) => tipo === group.tipo_vehiculo)?.capacidad
+                            ? `Capacidad registrada: hasta ${categorias.find(({ tipo }) => tipo === group.tipo_vehiculo)?.capacidad} pasajeros por vehículo. La disponibilidad se confirma después.`
+                            : "Si eliges un tipo de vehículo, el máximo se ajusta a la capacidad registrada en la flota."}
+                        </p>
                       </div>
                       <div className="space-y-1.5">
                         <label htmlFor={`custom-date-${index}`} className="text-[10px] font-black uppercase tracking-widest text-slate-500">Fecha de inicio</label>

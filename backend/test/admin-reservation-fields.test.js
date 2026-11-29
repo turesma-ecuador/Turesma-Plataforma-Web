@@ -283,6 +283,66 @@ test("guarda varias paradas para un recorrido de un solo día", async () => {
   assert.equal(queries.some(({ query }) => query.startsWith("insert into cotizaciones")), false);
 });
 
+test("rechaza entradas inválidas de cotización antes de guardar", async (t) => {
+  const validBody = {
+    usuario_id: 7,
+    origen: "Manta",
+    destino: "Quito",
+    fecha_servicio: "2026-07-06",
+    num_personas: 2,
+    modalidad_servicio: "dia",
+    hora_salida: "08:00",
+    hora_llegada_estimada: "10:00",
+  };
+  const point = { label: "Cuenca", lat: -2.9, lng: -79, dias_estadia: 0 };
+  const cases = [
+    ["sin origen", { origen: "" }, /Faltan campos requeridos/],
+    ["sin destino", { destino: "" }, /Faltan campos requeridos/],
+    ["sin fecha de inicio", { fecha_servicio: "" }, /Faltan campos requeridos/],
+    ["fecha inexistente", { fecha_servicio: "2026-02-31" }, /fecha de inicio válida/],
+    ["fecha final inexistente", { fecha_fin: "2026-02-31" }, /fecha final válida/],
+    ["cero pasajeros", { num_personas: 0 }, /entre 1 y 1000 pasajeros/],
+    ["pasajeros negativos", { num_personas: -1 }, /entre 1 y 1000 pasajeros/],
+    ["pasajeros fraccionarios", { num_personas: 1.5 }, /entre 1 y 1000 pasajeros/],
+    ["más de mil pasajeros", { num_personas: 1001 }, /entre 1 y 1000 pasajeros/],
+    ["pasajeros no numéricos", { num_personas: "varios" }, /entre 1 y 1000 pasajeros/],
+    ["modalidad desconocida", { modalidad_servicio: "semanal" }, /modalidad del servicio/],
+    ["servicio por horas sin duración", { modalidad_servicio: "horas", duracion_horas: "" }, /duración válida en horas/],
+    ["servicio por horas con duración cero", { modalidad_servicio: "horas", duracion_horas: 0 }, /duración válida en horas/],
+    ["varios días sin fecha final", { modalidad_servicio: "varios_dias" }, /fecha final del servicio de varios días/],
+    ["fecha final en servicio de un día", { fecha_fin: "2026-07-07" }, /fecha final solo se usa/],
+    ["hora de salida inválida", { hora_salida: "25:00" }, /hora válida para la salida/],
+    ["llegada estimada inválida", { hora_llegada_estimada: "25:00" }, /hora estimada de llegada válida/],
+    ["llegada sin hora de salida", { hora_salida: "", hora_llegada_estimada: "10:00" }, /posterior a la salida/],
+    ["regreso el mismo día", { fecha_regreso: "2026-07-06", hora_regreso: "17:00" }, /fecha de regreso debe ser posterior/],
+    ["fecha de regreso inexistente", { fecha_regreso: "2026-02-31", hora_regreso: "17:00" }, /fecha de regreso debe ser posterior/],
+    ["regreso sin hora", { fecha_regreso: "2026-07-07" }, /hora válida para la recogida/],
+    ["hora de regreso sin fecha", { hora_regreso: "17:00" }, /requiere una fecha de regreso/],
+    ["regreso junto a varios días", { modalidad_servicio: "varios_dias", fecha_fin: "2026-07-08", fecha_regreso: "2026-07-09", hora_regreso: "17:00" }, /no se combina/],
+    ["itinerario vacío", { modo_itinerario: true, itinerario: [] }, /itinerario válido/],
+    ["coordenada fuera de rango", { modo_itinerario: true, itinerario: [{ ...point, lat: 91 }] }, /itinerario válido/],
+    ["llegada fuera del período", { modo_itinerario: true, fecha_fin: "2026-07-07", modalidad_servicio: "varios_dias", itinerario: [{ ...point, fecha_llegada: "2026-07-08" }] }, /fechas de llegada.*período/],
+    ["estadía excede fecha final", { modo_itinerario: true, fecha_fin: "2026-07-08", modalidad_servicio: "varios_dias", itinerario: [{ ...point, fecha_llegada: "2026-07-08", dias_estadia: 1 }] }, /estadía.*finalizar dentro/],
+    ["estadías acumuladas exceden el período", { modo_itinerario: true, fecha_fin: "2026-07-07", modalidad_servicio: "varios_dias", itinerario: [{ ...point, fecha_llegada: "2026-07-06", dias_estadia: 1 }, { ...point, fecha_llegada: "2026-07-06", dias_estadia: 1 }] }, /duración total de las estadías/],
+    ["retorno no coincide con el origen", { modo_itinerario: true, origen_lat: -0.95, origen_lng: -80.73, itinerario: [{ ...point, es_retorno: true }] }, /retorno debe coincidir/],
+  ];
+
+  for (const [name, overrides, expectedError] of cases) {
+    await t.test(name, async () => {
+      queries.length = 0;
+      const res = response();
+      await crearCotizacion({
+        user: { id: 7, rol: "admin" },
+        body: { ...validBody, ...overrides },
+      }, res);
+
+      assert.equal(res.statusCode, 400);
+      assert.match(res.body.error, expectedError);
+      assert.equal(queries.some(({ query }) => query.startsWith("insert into cotizaciones")), false);
+    });
+  }
+});
+
 test("edita los detalles operativos usando el parámetro SQL correcto", async () => {
   currentReservation = {
     id: 55,

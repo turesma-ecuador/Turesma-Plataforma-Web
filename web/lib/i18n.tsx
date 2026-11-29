@@ -507,7 +507,7 @@ const translations: Record<string, string> = {
   "Tus reservas aparecerán aquí cuando una cotización sea aprobada.": "Your bookings will appear here once a quote is approved.",
   "Por asignar": "To be assigned",
   "Conductor": "Driver",
-  "Pagado completo": "Paid in full",
+  "Pago completo": "Paid in full",
   "Pago confirmado": "Payment confirmed",
   "Pago parcial": "Partial payment",
   "Pago pendiente": "Payment pending",

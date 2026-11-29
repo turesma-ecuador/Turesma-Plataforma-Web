@@ -517,7 +517,8 @@ const crearCotizacion = async (req: any, res: any) => {
     num_viajes, modalidad_servicio, duracion_horas, itinerario, modo_itinerario,
   } = req.body;
 
-  if (!usuario_id || !origen || !destino || !fecha_servicio || !num_personas) {
+  if (!usuario_id || !origen || !destino || !fecha_servicio
+    || num_personas === undefined || num_personas === null || num_personas === "") {
     return res.status(400).json({ error: "Faltan campos requeridos (origen, destino, fecha_servicio, num_personas)" });
   }
 
@@ -532,7 +533,18 @@ const crearCotizacion = async (req: any, res: any) => {
     const parsed = new Date(`${value}T00:00:00.000Z`);
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
   };
-  const fechaFin = esFecha(fecha_fin) && fecha_fin.trim() > String(fecha_servicio).trim() ? fecha_fin.trim() : null;
+  const fechaServicio = typeof fecha_servicio === "string" ? fecha_servicio.trim() : "";
+  const pasajeros = Number(num_personas);
+  if (!esFecha(fechaServicio)) {
+    return res.status(400).json({ error: "Selecciona una fecha de inicio válida para el servicio" });
+  }
+  if (!Number.isInteger(pasajeros) || pasajeros < 1 || pasajeros > 1000) {
+    return res.status(400).json({ error: "Indica entre 1 y 1000 pasajeros" });
+  }
+  if (typeof fecha_fin === "string" && fecha_fin.trim() && !esFecha(fecha_fin.trim())) {
+    return res.status(400).json({ error: "Selecciona una fecha final válida para el servicio" });
+  }
+  const fechaFin = esFecha(fecha_fin) && fecha_fin.trim() > fechaServicio ? fecha_fin.trim() : null;
   const fechaRegreso = fecha_regreso == null || fecha_regreso === "" ? null : esFecha(fecha_regreso) ? fecha_regreso.trim() : null;
   const horaRegreso = typeof hora_regreso === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(hora_regreso.trim()) ? hora_regreso.trim() : null;
   const modalidadServicio = String(modalidad_servicio || (fechaFin ? "varios_dias" : "dia")).trim().toLowerCase();
@@ -572,13 +584,13 @@ const crearCotizacion = async (req: any, res: any) => {
       || points.some((point, index) => point.es_retorno && index !== points.length - 1)) return null;
     return points;
   })();
-  if (itineraryMode && (!normalizedItinerary || !esFecha(fecha_servicio)
+  if (itineraryMode && (!normalizedItinerary
     || normalizedItinerary.some((point: { dias_estadia: number }) => point.dias_estadia > 0) && !fechaFin)) {
     return res.status(400).json({ error: "Completa un itinerario válido y selecciona varios días si necesitas estadías" });
   }
-  const itineraryEndDate = fechaFin || String(fecha_servicio).trim();
+  const itineraryEndDate = fechaFin || fechaServicio;
   if (itineraryMode && normalizedItinerary.some((point: { fecha_llegada: string | null }) =>
-    point.fecha_llegada && (point.fecha_llegada < String(fecha_servicio) || point.fecha_llegada > itineraryEndDate)
+    point.fecha_llegada && (point.fecha_llegada < fechaServicio || point.fecha_llegada > itineraryEndDate)
   )) {
     return res.status(400).json({ error: "Las fechas de llegada del itinerario deben estar dentro del período del viaje" });
   }
@@ -591,7 +603,7 @@ const crearCotizacion = async (req: any, res: any) => {
     return res.status(400).json({ error: "La estadía de cada destino debe finalizar dentro del período del viaje" });
   }
   if (itineraryMode && normalizedItinerary.reduce((total: number, point: { dias_estadia: number }) => total + point.dias_estadia, 0)
-    > (Date.parse(`${itineraryEndDate}T00:00:00.000Z`) - Date.parse(`${fecha_servicio}T00:00:00.000Z`)) / 86400000) {
+    > (Date.parse(`${itineraryEndDate}T00:00:00.000Z`) - Date.parse(`${fechaServicio}T00:00:00.000Z`)) / 86400000) {
     return res.status(400).json({ error: "La duración total de las estadías excede el período del viaje" });
   }
   if (itineraryMode && normalizedItinerary[normalizedItinerary.length - 1]?.es_retorno) {
@@ -639,7 +651,7 @@ const crearCotizacion = async (req: any, res: any) => {
   if (horaLlegadaEstimada && (!horaSalida || !Number.isInteger(duracionEstimada) || duracionEstimada <= 0 || duracionEstimada > 24 * 60)) {
     return res.status(400).json({ error: "La llegada estimada debe ser posterior a la salida y no exceder 24 horas" });
   }
-  if (fecha_regreso && (!fechaRegreso || fechaRegreso <= String(fecha_servicio).trim())) {
+  if (fecha_regreso && (!fechaRegreso || fechaRegreso <= fechaServicio)) {
     return res.status(400).json({ error: "La fecha de regreso debe ser posterior a la fecha de salida" });
   }
   if (fechaRegreso && !horaRegreso) {
@@ -682,7 +694,7 @@ const crearCotizacion = async (req: any, res: any) => {
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'admin', $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28::jsonb)
        RETURNING *`,
       [
-        usuario_id, origen, destino, fecha_servicio, fechaFin, num_personas, tipoVehiculo, notas || null,
+        usuario_id, origen, destino, fechaServicio, fechaFin, pasajeros, tipoVehiculo, notas || null,
         vehiculo_id ? Number(vehiculo_id) : null, num(valor_ofrecido), null, trips, null, null,
          num(duracion_valor), dUnidad, num(origen_lat), num(origen_lng), num(destino_lat), num(destino_lng), horaSalida, horaLlegadaEstimada, Number.isInteger(duracionEstimada) && duracionEstimada > 0 ? duracionEstimada : null, fechaRegreso, horaRegreso, modalidadServicio, modalidadServicio === "horas" ? duracionHoras : null, JSON.stringify(normalizedItinerary || []),
       ]

@@ -74,19 +74,6 @@ const normalizeServiceGroups = (value: unknown) => {
     if (!Number.isInteger(count) || count < 1 || count > 1000) return null;
     if (passengers !== null && (!Number.isInteger(passengers) || passengers < 1 || passengers > 1000)) return null;
     if ([startDate, endDate].includes(undefined) || [departureTime, origin, destination, vehicleType, stops, details].includes(undefined) || !itinerary) return null;
-    if (endDate && (!startDate || endDate < startDate)) return null;
-    if (itinerary.some((stop: { dias_estadia: number }) => stop.dias_estadia > 0) && (!startDate || !endDate)) return null;
-    if (itinerary.some((stop: { fecha_llegada: string | null }) => stop.fecha_llegada && (
-      startDate && stop.fecha_llegada < startDate || endDate && stop.fecha_llegada > endDate
-    ))) return null;
-    if (itinerary.some((stop: { fecha_llegada: string | null; dias_estadia: number }) => {
-      if (!stop.fecha_llegada || !endDate) return false;
-      const lastStayDate = new Date(`${stop.fecha_llegada}T00:00:00.000Z`);
-      lastStayDate.setUTCDate(lastStayDate.getUTCDate() + stop.dias_estadia);
-      return lastStayDate.toISOString().slice(0, 10) > endDate;
-    })) return null;
-    if (startDate && endDate && itinerary.reduce((total: number, stop: { dias_estadia: number }) => total + stop.dias_estadia, 0)
-      > (Date.parse(`${endDate}T00:00:00.000Z`) - Date.parse(`${startDate}T00:00:00.000Z`)) / 86400000) return null;
     if (departureTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(departureTime)) return null;
     if (typeof group.simultaneo !== "boolean") return null;
 
@@ -109,6 +96,46 @@ const normalizeServiceGroups = (value: unknown) => {
   return groups;
 };
 
+const validateServiceGroupDates = (groups: NonNullable<ReturnType<typeof normalizeServiceGroups>>) => {
+  for (const group of groups) {
+    const { fecha_servicio: startDate, fecha_fin: endDate, itinerario } = group;
+    if (endDate && (!startDate || endDate < startDate)) {
+      return "La fecha final del servicio no puede ser anterior a la fecha de inicio.";
+    }
+
+    for (const stop of itinerario) {
+      if (stop.dias_estadia > 0 && (!startDate || !endDate || !stop.fecha_llegada)) {
+        return `Para indicar una estadía en ${stop.destino}, completa las fechas de inicio y final del servicio y la fecha de llegada.`;
+      }
+      if (stop.fecha_llegada && startDate && stop.fecha_llegada < startDate) {
+        return `La llegada a ${stop.destino} debe ser igual o posterior al inicio del servicio.`;
+      }
+      if (stop.fecha_llegada && endDate && stop.fecha_llegada > endDate) {
+        return `La llegada a ${stop.destino} no puede ser posterior a la fecha final del servicio.`;
+      }
+      if (stop.fecha_llegada && endDate) {
+        const lastStayDate = new Date(`${stop.fecha_llegada}T00:00:00.000Z`);
+        lastStayDate.setUTCDate(lastStayDate.getUTCDate() + stop.dias_estadia);
+        const requiredEndDate = lastStayDate.toISOString().slice(0, 10);
+        if (requiredEndDate > endDate) {
+          const [year, month, day] = requiredEndDate.split("-");
+          return `La fecha final del servicio debe ser ${day}/${month}/${year} o posterior para cubrir la estadía en ${stop.destino}.`;
+        }
+      }
+    }
+
+    if (startDate && endDate) {
+      const totalStayDays = itinerario.reduce((total, stop) => total + stop.dias_estadia, 0);
+      const availableDays = (Date.parse(`${endDate}T00:00:00.000Z`)
+        - Date.parse(`${startDate}T00:00:00.000Z`)) / 86400000;
+      if (totalStayDays > availableDays) {
+        return `Las estadías suman ${totalStayDays} días, pero el rango del servicio solo permite ${availableDays}. Amplía la fecha final.`;
+      }
+    }
+  }
+  return null;
+};
+
 const crearRequerimiento = async (req: any, res: any) => {
   const usuarioId = Number(req.user?.id);
   const body = req.body || {};
@@ -122,7 +149,13 @@ const crearRequerimiento = async (req: any, res: any) => {
   if (organizacion === undefined) {
     return res.status(400).json({ error: "Revisa los textos: uno de los campos supera la longitud permitida o no es válido" });
   }
-  if (!serviceGroups) return res.status(400).json({ error: "Revisa los grupos de servicio y asegúrate de completar sus datos correctamente" });
+  if (!serviceGroups) {
+    return res.status(400).json({
+      error: "Revisa los campos de cada grupo: cantidad de vehículos, pasajeros, origen, destino y datos de cada destino intermedio.",
+    });
+  }
+  const serviceGroupDateError = validateServiceGroupDates(serviceGroups);
+  if (serviceGroupDateError) return res.status(400).json({ error: serviceGroupDateError });
   if (detalles.length < 10 || detalles.length > 5000) {
     return res.status(400).json({ error: "Describe el requerimiento con al menos 10 caracteres y máximo 5000" });
   }

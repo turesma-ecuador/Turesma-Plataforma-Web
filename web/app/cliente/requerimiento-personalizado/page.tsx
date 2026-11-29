@@ -18,6 +18,7 @@ type Group = {
   destino: string; paradas: string; detalles: string; simultaneo: boolean;
   itinerario: Array<{ destino: string; fecha_llegada: string; dias_estadia: number; hora_salida: string }>;
 };
+type VehicleCategory = { value: string; label: string; minCapacity: number; maxCapacity: number };
 type Request = {
   id: number; organizacion?: string | null; cantidad_vehiculos: number; estado: string;
   responsable_admin_id?: number | null; responsable_admin_nombre?: string | null; responsable_admin_whatsapp?: string | null;
@@ -42,15 +43,80 @@ const emptyGroup = (): Group => ({
   paradas: "", detalles: "", simultaneo: false, itinerario: [],
 });
 
+const addDaysToDate = (date: string, days: number) => {
+  const [year, month, day] = date.split("-").map(Number);
+  const result = new Date(Date.UTC(year, month - 1, day));
+  result.setUTCDate(result.getUTCDate() + days);
+  return result.toISOString().slice(0, 10);
+};
+
+const formatDate = (date: string) => {
+  const [year, month, day] = date.split("-");
+  return `${day}/${month}/${year}`;
+};
+
+const getServiceGroupDateError = (group: Group) => {
+  if (group.fecha_servicio && group.fecha_fin && group.fecha_fin < group.fecha_servicio) {
+    return "La fecha final del servicio no puede ser anterior a la fecha de inicio.";
+  }
+
+  for (const stop of group.itinerario) {
+    if (stop.dias_estadia > 0 && !stop.fecha_llegada) {
+      return `Indica la fecha de llegada a ${stop.destino || "cada destino"} para calcular la estadía.`;
+    }
+    if (stop.dias_estadia > 0 && !group.fecha_servicio) {
+      return "Completa la fecha de inicio del servicio para indicar una estadía.";
+    }
+    if (stop.fecha_llegada && group.fecha_servicio && stop.fecha_llegada < group.fecha_servicio) {
+      return `La llegada a ${stop.destino || "este destino"} debe ser igual o posterior al inicio del servicio.`;
+    }
+    if (stop.fecha_llegada && group.fecha_fin && stop.fecha_llegada > group.fecha_fin) {
+      return `La llegada a ${stop.destino || "este destino"} no puede ser posterior a la fecha final del servicio.`;
+    }
+    if (stop.dias_estadia > 0 && (!group.fecha_servicio || !group.fecha_fin)) {
+      if (stop.fecha_llegada) {
+        return `La fecha final del servicio debe ser ${formatDate(addDaysToDate(stop.fecha_llegada, stop.dias_estadia))} o posterior para cubrir la estadía en ${stop.destino || "este destino"}.`;
+      }
+      return "Completa las fechas de inicio y final del servicio para indicar una estadía.";
+    }
+    if (stop.fecha_llegada && group.fecha_fin
+      && addDaysToDate(stop.fecha_llegada, stop.dias_estadia) > group.fecha_fin) {
+      return `La fecha final del servicio debe ser ${formatDate(addDaysToDate(stop.fecha_llegada, stop.dias_estadia))} o posterior para cubrir la estadía en ${stop.destino || "este destino"}.`;
+    }
+  }
+
+  if (group.fecha_servicio && group.fecha_fin) {
+    const totalStayDays = group.itinerario.reduce((total, stop) => total + stop.dias_estadia, 0);
+    const availableDays = (Date.parse(`${group.fecha_fin}T00:00:00.000Z`)
+      - Date.parse(`${group.fecha_servicio}T00:00:00.000Z`)) / 86400000;
+    if (totalStayDays > availableDays) {
+      return `Las estadías suman ${totalStayDays} días, pero el rango del servicio solo permite ${availableDays}. Amplía la fecha final.`;
+    }
+  }
+
+  return "";
+};
+
+const getMinimumServiceEndDate = (group: Group) => {
+  const dates = [
+    group.fecha_servicio,
+    ...group.itinerario
+      .filter(stop => stop.fecha_llegada)
+      .map(stop => addDaysToDate(stop.fecha_llegada, stop.dias_estadia)),
+  ].filter((date): date is string => Boolean(date));
+  dates.sort();
+  return dates[dates.length - 1] || "";
+};
+
 export default function ClienteRequerimientoPersonalizadoPage() {
   const { user, checkingSession } = useClienteGuard();
   const [organizacion, setOrganizacion] = useState("");
   const [detalles, setDetalles] = useState("");
   const [groups, setGroups] = useState<Group[]>([emptyGroup()]);
   const [requests, setRequests] = useState<Request[]>([]);
-  const [vehicleTypes, setVehicleTypes] = useState<string[]>([]);
-  const [vehicleTypesLoading, setVehicleTypesLoading] = useState(true);
-  const [vehicleTypesError, setVehicleTypesError] = useState("");
+  const [vehicleCategories, setVehicleCategories] = useState<VehicleCategory[]>([]);
+  const [vehicleCategoriesLoading, setVehicleCategoriesLoading] = useState(true);
+  const [vehicleCategoriesError, setVehicleCategoriesError] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState("");
@@ -79,16 +145,28 @@ export default function ClienteRequerimientoPersonalizadoPage() {
         if (!response.ok) throw new Error("No se pudieron cargar las categorías de vehículos");
         const data: unknown = await response.json();
         if (!Array.isArray(data)) throw new Error("La respuesta de categorías de vehículos no es válida");
-        const types = Array.from(new Set(data.flatMap((vehicle: unknown) => {
-          if (typeof vehicle !== "object" || vehicle === null || !("tipo" in vehicle)) return [];
-          const type = String(vehicle.tipo || "").trim().toLowerCase();
-          return type ? [type] : [];
-        })));
-        if (active) setVehicleTypes(types);
+        const categories = new Map<string, VehicleCategory>();
+        data.forEach((vehicle: unknown) => {
+          if (typeof vehicle !== "object" || vehicle === null || !("tipo" in vehicle) || !("capacidad" in vehicle)) return;
+          const label = String(vehicle.tipo || "").trim();
+          const capacity = Number(vehicle.capacidad);
+          if (!label || !Number.isInteger(capacity) || capacity < 1) return;
+          const value = label.toLowerCase();
+          const existing = categories.get(value);
+          categories.set(value, {
+            value,
+            label,
+            minCapacity: existing ? Math.min(existing.minCapacity, capacity) : capacity,
+            maxCapacity: existing ? Math.max(existing.maxCapacity, capacity) : capacity,
+          });
+        });
+        if (active) {
+          setVehicleCategories(Array.from(categories.values()).sort((a, b) => a.label.localeCompare(b.label, "es")));
+        }
       } catch (reason) {
-        if (active) setVehicleTypesError(reason instanceof Error ? reason.message : "No se pudieron cargar las categorías de vehículos");
+        if (active) setVehicleCategoriesError(reason instanceof Error ? reason.message : "No se pudieron cargar las categorías de vehículos");
       } finally {
-        if (active) setVehicleTypesLoading(false);
+        if (active) setVehicleCategoriesLoading(false);
       }
     };
     void loadVehicleTypes();
@@ -136,17 +214,9 @@ export default function ClienteRequerimientoPersonalizadoPage() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError(""); setMessage("");
-    const invalidStay = groups.some(group => group.itinerario.some(stop =>
-      stop.dias_estadia > 0 && (
-        !group.fecha_servicio
-        || !group.fecha_fin
-        || !stop.fecha_llegada
-        || stop.fecha_llegada < group.fecha_servicio
-        || stop.fecha_llegada > group.fecha_fin
-      )
-    ));
-    if (invalidStay) {
-      setError("Para indicar estadías, completa las fechas de inicio y fin del grupo y la fecha de llegada a cada destino.");
+    const invalidGroupIndex = groups.findIndex(group => getServiceGroupDateError(group));
+    if (invalidGroupIndex >= 0) {
+      document.getElementById(`service-group-${invalidGroupIndex}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
     setSending(true);
@@ -184,15 +254,26 @@ export default function ClienteRequerimientoPersonalizadoPage() {
         </div>
       </header>
       <form onSubmit={submit} className="space-y-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-xl sm:p-7">
-        <div><label className="mb-1.5 block text-[10px] font-black uppercase tracking-widest text-slate-500">Empresa u organización (opcional)</label>
-          <input value={organizacion} maxLength={200} onChange={e => setOrganizacion(e.target.value)} className={INPUT} placeholder="Nombre de la empresa" /></div>
-        {vehicleTypesError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-700">{vehicleTypesError}</p>}
-        {groups.map((group, index) => <section key={index} className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+        <p className="rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
+          Completa los campos marcados con <strong>*</strong>. Agrega un grupo por cada servicio con fechas o necesidades diferentes.
+        </p>
+        <div><label htmlFor="custom-organization" className="mb-1.5 block text-[11px] font-black uppercase tracking-wide text-slate-600">Empresa u organización (opcional)</label>
+          <input id="custom-organization" value={organizacion} maxLength={200} onChange={e => setOrganizacion(e.target.value)} className={INPUT} placeholder="Nombre de la empresa" /></div>
+        {vehicleCategoriesError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-700">{vehicleCategoriesError}</p>}
+        {groups.map((group, index) => {
+          const hasStay = group.itinerario.some(stop => stop.dias_estadia > 0);
+          const dateError = getServiceGroupDateError(group);
+          const minimumEndDate = getMinimumServiceEndDate(group);
+          const selectedCategory = vehicleCategories.find(category => category.value === group.tipo_vehiculo.trim().toLowerCase());
+          const passengerCount = Number(group.pasajeros_por_vehiculo);
+          const vehicleCount = Number(group.cantidad_vehiculos);
+          const exceedsCategoryCapacity = Boolean(selectedCategory && passengerCount > selectedCategory.maxCapacity);
+          return <section id={`service-group-${index}`} key={index} className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
           <div className="flex items-center justify-between"><h2 className="text-xs font-black uppercase tracking-widest text-slate-700">Grupo {index + 1}</h2>
             {groups.length > 1 && <button type="button" onClick={() => setGroups(current => current.filter((_, i) => i !== index))} className="inline-flex items-center gap-1 text-[10px] font-black uppercase text-red-600"><Trash2 size={13} /> Quitar</button>}</div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {([
-              ["cantidad_vehiculos", "Cantidad de vehículos *", "number", "1"],
+              ["cantidad_vehiculos", "Cantidad de vehículos", "number", "1"],
               ["tipo_vehiculo", "Tipo de vehículo", "select", ""],
               ["pasajeros_por_vehiculo", "Pasajeros por vehículo", "number", "Ej: 40"],
               ["fecha_servicio", "Fecha de inicio", "date", ""],
@@ -200,28 +281,61 @@ export default function ClienteRequerimientoPersonalizadoPage() {
               ["hora_salida", "Hora de salida", "time", ""],
               ["origen", "Origen", "text", "Ciudad o dirección"],
               ["destino", "Destino final", "text", "Destino final del grupo"],
-            ] as const).map(([field, label, type, placeholder]) => <div key={field} className="space-y-1.5 sm:col-span-1">
-              <label htmlFor={`custom-${field}-${index}`} className="text-[10px] font-black uppercase tracking-widest text-slate-500">{label}</label>
+            ] as const).map(([field, label, type, placeholder]) => {
+              const isRequired = ["cantidad_vehiculos", "pasajeros_por_vehiculo", "fecha_servicio", "origen", "destino"].includes(field)
+                || field === "fecha_fin" && hasStay;
+              const visibleLabel = field === "fecha_fin"
+                ? hasStay ? "Fecha final del servicio (incluye estadías)" : "Fecha final del servicio (opcional)"
+                : label;
+              return <div key={field} className="space-y-1.5 sm:col-span-1">
+              <label htmlFor={`custom-${field}-${index}`} className="text-[11px] font-black uppercase tracking-wide text-slate-600">{visibleLabel}{isRequired ? " *" : ""}</label>
               {field === "tipo_vehiculo" ? (
                 <select id={`custom-${field}-${index}`} value={group.tipo_vehiculo}
                   onChange={event => updateGroup(index, { tipo_vehiculo: event.target.value })} className={INPUT + " capitalize"}>
                   <option value="">
-                    {vehicleTypesLoading ? "Cargando opciones..." : vehicleTypesError ? "Opciones no disponibles" : vehicleTypes.length ? "Selecciona una opción (opcional)" : "No hay categorías disponibles"}
+                    {vehicleCategoriesLoading ? "Cargando categorías..." : vehicleCategoriesError ? "No se pudieron cargar las categorías" : vehicleCategories.length ? "Selecciona un tipo (opcional)" : "No hay categorías registradas"}
                   </option>
-                  {vehicleTypes.map(type => <option key={type} value={type}>{type}</option>)}
+                  {vehicleCategories.map(category => (
+                    <option key={category.value} value={category.value}>
+                      {category.minCapacity === category.maxCapacity
+                        ? `${category.label} · ${category.maxCapacity} pasajeros/vehículo`
+                        : `${category.label} · ${category.minCapacity}–${category.maxCapacity} pasajeros/vehículo`}
+                    </option>
+                  ))}
                 </select>
               ) : (
-                <input id={`custom-${field}-${index}`} type={type} value={group[field]} placeholder={placeholder} min={type === "number" ? 1 : undefined}
-                  required={["cantidad_vehiculos", "pasajeros_por_vehiculo", "fecha_servicio", "origen", "destino"].includes(field)}
+                <input id={`custom-${field}-${index}`} type={type} value={group[field]} placeholder={placeholder}
+                  min={field === "fecha_fin" ? minimumEndDate || undefined : type === "number" ? 1 : undefined}
+                  max={field === "pasajeros_por_vehiculo"
+                    ? selectedCategory?.maxCapacity || 1000
+                    : type === "number" ? 1000 : undefined}
+                  aria-invalid={field === "pasajeros_por_vehiculo" && exceedsCategoryCapacity}
+                  aria-describedby={field === "pasajeros_por_vehiculo" ? `custom-capacity-help-${index}` : undefined}
+                  required={isRequired}
                   onChange={e => updateGroup(index, { [field]: e.target.value })} className={INPUT} />
               )}
-            </div>)}
+              {field === "fecha_fin" && hasStay && <p className="text-[11px] leading-relaxed text-slate-500">Debe cubrir todos los días de estadía.</p>}
+              {field === "pasajeros_por_vehiculo" && (
+                <div id={`custom-capacity-help-${index}`} className="space-y-1 text-[11px] leading-relaxed text-slate-500">
+                  {selectedCategory
+                    ? <p>En la flota hay unidades de esta categoría con capacidad de {selectedCategory.minCapacity === selectedCategory.maxCapacity
+                      ? `${selectedCategory.maxCapacity}`
+                      : `${selectedCategory.minCapacity}–${selectedCategory.maxCapacity}`} pasajeros por vehículo. La disponibilidad se confirma en la propuesta.</p>
+                    : <p>Elige un tipo para comprobar su capacidad. Si no tienes preferencia, administración puede recomendarlo.</p>}
+                  {exceedsCategoryCapacity && <p role="alert" className="font-semibold text-red-700">
+                    Este tipo admite hasta {selectedCategory?.maxCapacity} pasajeros por vehículo. Ajusta la cantidad o selecciona otro tipo.
+                  </p>}
+                  {Number.isInteger(passengerCount) && passengerCount > 0 && Number.isInteger(vehicleCount) && vehicleCount > 0
+                    && <p className="font-semibold text-slate-700">Capacidad solicitada para el grupo: {passengerCount * vehicleCount} pasajeros en {vehicleCount} vehículo{vehicleCount === 1 ? "" : "s"}.</p>}
+                </div>
+              )}
+            </div>})}
           </div>
           <div className="space-y-3 rounded-xl border border-blue-100 bg-blue-50/60 p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-[10px] font-black uppercase tracking-widest text-blue-900">Destinos intermedios (opcional)</p>
-                <p className="mt-1 text-xs leading-relaxed text-blue-800">Agrégalos en el orden del recorrido. No hace falta marcar cada punto en el mapa.</p>
+                <p className="text-[11px] font-black uppercase tracking-wide text-blue-900">Destinos intermedios (opcional)</p>
+                <p className="mt-1 text-xs leading-relaxed text-blue-800">Agrégalos en el orden del recorrido. Si hay estadía, indica la llegada y los días; la fecha final del servicio debe incluirlos.</p>
               </div>
               <button type="button" disabled={group.itinerario.length >= 10}
                 onClick={() => updateGroup(index, {
@@ -233,34 +347,35 @@ export default function ClienteRequerimientoPersonalizadoPage() {
             </div>
             {group.itinerario.map((stop, stopIndex) => (
               <div key={stopIndex} className="grid items-end gap-3 rounded-lg border border-blue-100 bg-white p-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
-                  <label className="text-[9px] font-black uppercase tracking-wide text-slate-500">
+                  <label htmlFor={`custom-stop-${index}-${stopIndex}`} className="text-[11px] font-black uppercase tracking-wide text-slate-600">
                     Destino {stopIndex + 1}
-                    <input maxLength={300} required value={stop.destino}
+                    <input id={`custom-stop-${index}-${stopIndex}`} maxLength={300} required value={stop.destino}
                       onChange={event => updateGroup(index, {
                         itinerario: group.itinerario.map((item, itemIndex) => itemIndex === stopIndex ? { ...item, destino: event.target.value } : item),
                       })}
                       className={`${INPUT} mt-1`} placeholder="Ciudad o lugar" />
                   </label>
-                  <label className="text-[9px] font-black uppercase tracking-wide text-slate-500">
-                    Llegada (opcional)
-                    <input type="date" min={group.fecha_servicio || undefined} max={group.fecha_fin || undefined}
+                  <label htmlFor={`custom-arrival-${index}-${stopIndex}`} className="text-[11px] font-black uppercase tracking-wide text-slate-600">
+                    {stop.dias_estadia > 0 ? "Llegada *" : "Llegada (opcional)"}
+                    <input id={`custom-arrival-${index}-${stopIndex}`} type="date" min={group.fecha_servicio || undefined} max={group.fecha_fin || undefined}
+                      required={stop.dias_estadia > 0}
                       value={stop.fecha_llegada}
                       onChange={event => updateGroup(index, {
                         itinerario: group.itinerario.map((item, itemIndex) => itemIndex === stopIndex ? { ...item, fecha_llegada: event.target.value } : item),
                       })}
                       className={`${INPUT} mt-1`} />
                   </label>
-                  <label className="text-[9px] font-black uppercase tracking-wide text-slate-500">
-                    Estadía (días)
-                    <input type="number" min={0} max={365} value={stop.dias_estadia}
+                  <label htmlFor={`custom-stay-${index}-${stopIndex}`} className="text-[11px] font-black uppercase tracking-wide text-slate-600">
+                    Estadía (días; 0 si no aplica)
+                    <input id={`custom-stay-${index}-${stopIndex}`} type="number" min={0} max={365} step={1} value={stop.dias_estadia}
                       onChange={event => updateGroup(index, {
                         itinerario: group.itinerario.map((item, itemIndex) => itemIndex === stopIndex ? { ...item, dias_estadia: Math.max(0, Math.min(365, Number(event.target.value) || 0)) } : item),
                       })}
                       className={`${INPUT} mt-1`} />
                   </label>
-                  <label className="text-[9px] font-black uppercase tracking-wide text-slate-500">
+                  <label htmlFor={`custom-stop-departure-${index}-${stopIndex}`} className="text-[11px] font-black uppercase tracking-wide text-slate-600">
                     Hora de salida
-                    <input type="time" value={stop.hora_salida}
+                    <input id={`custom-stop-departure-${index}-${stopIndex}`} type="time" value={stop.hora_salida}
                       onChange={event => updateGroup(index, {
                         itinerario: group.itinerario.map((item, itemIndex) => itemIndex === stopIndex ? { ...item, hora_salida: event.target.value } : item),
                       })}
@@ -290,13 +405,19 @@ export default function ClienteRequerimientoPersonalizadoPage() {
                   </div>
               </div>
             ))}
+            {dateError && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-semibold leading-relaxed text-amber-900">{dateError}</p>}
           </div>
           <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs font-semibold text-slate-700"><input type="checkbox" checked={group.simultaneo} onChange={e => updateGroup(index, { simultaneo: e.target.checked })} className="accent-[#E31E24]" /> Los vehículos deben operar simultáneamente</label>
-          <input value={group.detalles} maxLength={2000} onChange={e => updateGroup(index, { detalles: e.target.value })} className={INPUT} placeholder="Indicaciones para este grupo (horarios, equipaje, necesidades especiales)" />
-        </section>)}
+          <div className="space-y-1.5">
+            <label htmlFor={`custom-details-${index}`} className="text-[11px] font-black uppercase tracking-wide text-slate-600">Indicaciones adicionales del grupo (opcional)</label>
+            <input id={`custom-details-${index}`} value={group.detalles} maxLength={2000} onChange={e => updateGroup(index, { detalles: e.target.value })} className={INPUT} placeholder="Horarios, equipaje o necesidades especiales" />
+          </div>
+        </section>;
+        })}
         <button type="button" onClick={() => setGroups(current => [...current, emptyGroup()])} disabled={groups.length >= 20} className="inline-flex items-center gap-2 rounded-xl border border-[#E31E24]/30 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-[#E31E24] disabled:opacity-50"><Plus size={14} /> Agregar grupo</button>
-        <div><label className="mb-1.5 block text-[10px] font-black uppercase tracking-widest text-slate-500">Cuéntanos qué necesitas *</label>
-          <textarea required minLength={10} maxLength={5000} rows={6} value={detalles} onChange={e => setDetalles(e.target.value)} className={INPUT + " resize-y"} placeholder="Describe el servicio completo para preparar tu propuesta." />
+        <div><label htmlFor="custom-request-details" className="mb-1.5 block text-[11px] font-black uppercase tracking-wide text-slate-600">Cuéntanos qué necesitas *</label>
+          <textarea id="custom-request-details" required minLength={10} maxLength={5000} rows={6} value={detalles} onChange={e => setDetalles(e.target.value)} className={INPUT + " resize-y"} placeholder="Describe el servicio completo para preparar tu propuesta." />
+          <p className="mt-1 text-xs text-slate-500">Incluye el propósito del viaje y cualquier detalle importante. Escribe al menos 10 caracteres.</p>
         </div>
         {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-700">{error}</p>}
         {message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-bold text-emerald-700">{message}</p>}

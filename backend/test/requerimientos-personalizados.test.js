@@ -140,6 +140,112 @@ const response = () => ({
   json(body) { this.body = body; return this; },
 });
 
+test("explica cuando la fecha final no cubre la estadía de un destino", async () => {
+  const res = response();
+  await crearRequerimiento({
+    user: { id: 7 },
+    body: {
+      detalles: "Servicio especial para un viaje de varios días.",
+      grupos_servicio: [{
+        cantidad_vehiculos: 1,
+        pasajeros_por_vehiculo: 19,
+        fecha_servicio: "2026-11-30",
+        fecha_fin: "2026-12-01",
+        hora_salida: "13:10",
+        origen: "Manta",
+        destino: "Quito",
+        itinerario: [{
+          destino: "Cuenca",
+          fecha_llegada: "2026-12-01",
+          dias_estadia: 1,
+          hora_salida: "12:10",
+        }],
+        simultaneo: false,
+      }],
+    },
+  }, res);
+
+  assert.equal(res.statusCode, 400);
+  assert.match(res.body.error, /02\/12\/2026/);
+  assert.match(res.body.error, /Cuenca/);
+});
+
+test("valida varios límites y fechas del requerimiento antes de guardarlo", async (t) => {
+  const validGroup = {
+    cantidad_vehiculos: 1,
+    tipo_vehiculo: "minibus",
+    pasajeros_por_vehiculo: 19,
+    fecha_servicio: "2026-11-30",
+    fecha_fin: "2026-12-02",
+    hora_salida: "13:10",
+    origen: "Manta",
+    destino: "Quito",
+    paradas: "",
+    detalles: "",
+    simultaneo: false,
+    itinerario: [{ destino: "Cuenca", fecha_llegada: "2026-12-01", dias_estadia: 1, hora_salida: "12:10" }],
+  };
+  const makeRequest = (groupOverrides = {}, requestOverrides = {}) => ({
+    detalles: "Necesitamos transporte para una actividad empresarial.",
+    organizacion: "Empresa de prueba",
+    grupos_servicio: [{ ...validGroup, ...groupOverrides }],
+    ...requestOverrides,
+  });
+  const cases = [
+    ["sin grupos de servicio", {}, { grupos_servicio: [] }, /campos de cada grupo/],
+    ["cantidad de vehículos en cero", { cantidad_vehiculos: 0 }, {}, /campos de cada grupo/],
+    ["cantidad de vehículos fraccionaria", { cantidad_vehiculos: 1.5 }, {}, /campos de cada grupo/],
+    ["más de mil vehículos", { cantidad_vehiculos: 1001 }, {}, /campos de cada grupo/],
+    ["pasajeros en cero", { pasajeros_por_vehiculo: 0 }, {}, /campos de cada grupo/],
+    ["pasajeros fraccionarios", { pasajeros_por_vehiculo: 1.5 }, {}, /campos de cada grupo/],
+    ["más de mil pasajeros por vehículo", { pasajeros_por_vehiculo: 1001 }, {}, /campos de cada grupo/],
+    ["fecha de inicio inexistente", { fecha_servicio: "2026-02-31" }, {}, /campos de cada grupo/],
+    ["fecha final anterior al inicio", { fecha_fin: "2026-11-29" }, {}, /fecha final.*anterior/],
+    ["llegada anterior al inicio", { fecha_servicio: "2026-12-02", fecha_fin: "2026-12-04" }, {}, /llegada a Cuenca.*posterior/],
+    ["llegada posterior al final", {
+      itinerario: [{ ...validGroup.itinerario[0], fecha_llegada: "2026-12-03" }],
+    }, {}, /llegada a Cuenca.*posterior/],
+    ["estadía sin fecha de llegada", { itinerario: [{ ...validGroup.itinerario[0], fecha_llegada: "" }] }, {}, /estadía en Cuenca.*fecha de llegada/],
+    ["estadía sin fecha final", { fecha_fin: "" }, {}, /estadía en Cuenca.*final del servicio/],
+    ["estadía no cubierta por el final del grupo", { fecha_fin: "2026-12-01" }, {}, /02\/12\/2026.*Cuenca/],
+    ["estadías acumuladas exceden el período", {
+      fecha_fin: "2026-12-01",
+      itinerario: [
+        { destino: "Cuenca", fecha_llegada: "2026-11-30", dias_estadia: 1, hora_salida: "" },
+        { destino: "Quito", fecha_llegada: "2026-11-30", dias_estadia: 1, hora_salida: "" },
+      ],
+    }, {}, /estadías suman 2 días.*solo permite 1/],
+    ["destino intermedio vacío", { itinerario: [{ ...validGroup.itinerario[0], destino: " " }] }, {}, /campos de cada grupo/],
+    ["demasiados destinos intermedios", {
+      itinerario: Array.from({ length: 11 }, (_, index) => ({ destino: `Destino ${index + 1}`, fecha_llegada: "", dias_estadia: 0, hora_salida: "" })),
+    }, {}, /campos de cada grupo/],
+    ["hora de salida intermedia inválida", { itinerario: [{ ...validGroup.itinerario[0], hora_salida: "25:00" }] }, {}, /campos de cada grupo/],
+    ["descripción del requerimiento demasiado corta", {}, { detalles: "corto" }, /al menos 10 caracteres/],
+    ["organización supera el máximo", {}, { organizacion: "x".repeat(201) }, /textos.*longitud permitida/],
+    ["total de vehículos entre grupos supera el máximo", {}, {
+      grupos_servicio: [
+        { ...validGroup, cantidad_vehiculos: 600 },
+        { ...validGroup, cantidad_vehiculos: 401 },
+      ],
+    }, /campos de cada grupo/],
+  ];
+
+  for (const [name, groupOverrides, requestOverrides, expectedError] of cases) {
+    await t.test(name, async () => {
+      queries.length = 0;
+      const res = response();
+      await crearRequerimiento({
+        user: { id: 7 },
+        body: makeRequest(groupOverrides, requestOverrides),
+      }, res);
+
+      assert.equal(res.statusCode, 400);
+      assert.match(res.body.error, expectedError);
+      assert.equal(queries.some(({ query }) => query.startsWith("insert into requerimientos_personalizados")), false);
+    });
+  }
+});
+
 test("valida y guarda un requerimiento personalizado asociado al cliente autenticado", async () => {
   const invalidRes = response();
   await crearRequerimiento({

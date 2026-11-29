@@ -115,7 +115,7 @@ const ESTADO_PAGO_STYLE: Record<string, { label: string; cls: string; icon: Reac
   pendiente: { label: "Pago pendiente", cls: "bg-red-50 text-red-600 border-red-200", icon: AlertTriangle },
   parcial: { label: "Pago parcial", cls: "bg-amber-50 text-amber-700 border-amber-200", icon: Clock },
   confirmado: { label: "Pago confirmado", cls: "bg-emerald-50 text-emerald-700 border-emerald-200", icon: CheckCircle2 },
-  pagado: { label: "Pagado completo", cls: "bg-emerald-50 text-emerald-700 border-emerald-200", icon: CheckCircle2 },
+  pagado: { label: "Pago completo", cls: "bg-emerald-50 text-emerald-700 border-emerald-200", icon: CheckCircle2 },
   reembolsado: { label: "Devuelto", cls: "bg-violet-50 text-violet-700 border-violet-200", icon: CheckCircle2 },
 };
 
@@ -930,7 +930,7 @@ export default function ClienteHistorialPage() {
                       </div>
                       <span className={`inline-flex items-center gap-1.5 self-start rounded-full border px-3 py-1.5 text-[10px] font-black uppercase tracking-widest sm:self-center ${pagoStyle.cls}`}>
                         <pagoStyle.icon size={12} />
-                        {pagoCompleto ? "Pagado completo" : montoPagado > 0 ? `Abono: $${montoPagado.toFixed(2)} · Falta: $${saldoPendiente.toFixed(2)}` : pagoStyle.label}
+                        {pagoCompleto ? "Pago completo" : montoPagado > 0 ? `Abono: $${montoPagado.toFixed(2)} · Falta: $${saldoPendiente.toFixed(2)}` : pagoStyle.label}
                       </span>
                     </div>
                     <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-200 pt-3">
