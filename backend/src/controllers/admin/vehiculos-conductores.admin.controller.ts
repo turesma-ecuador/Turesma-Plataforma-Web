@@ -2,6 +2,7 @@ export {};
 
 const pool = require("../../config/db");
 const bcrypt = require("bcrypt");
+const { anonymizeUser } = require("../../config/anonymizeUser");
 
 const parsePositiveInt = (value) => {
   const parsed = Number(value);
@@ -664,20 +665,25 @@ const eliminarConductor = async (req, res) => {
     return res.status(400).json({ error: "ID de conductor inválido" });
   }
 
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
-      "UPDATE usuarios SET activo = false WHERE id = $1 AND LOWER(rol) = 'vehiculo' RETURNING id",
-      [conductorId]
-    );
-
-    if (result.rowCount === 0) {
+    await client.query("BEGIN");
+    const user = await anonymizeUser(client, conductorId);
+    if (!user || user.rol !== "vehiculo") {
+      await client.query("ROLLBACK");
       return res.status(404).json({ error: "Conductor no encontrado" });
     }
+    await client.query("COMMIT");
 
-    return res.status(200).json({ message: "Conductor eliminado correctamente" });
+    return res.status(200).json({
+      message: "Conductor eliminado y datos personales anonimizados; se conservó su historial.",
+    });
   } catch (error) {
+    await client.query("ROLLBACK");
     console.error("Error eliminando conductor:", error);
     return res.status(500).json({ error: "Error interno del servidor" });
+  } finally {
+    client.release();
   }
 };
 

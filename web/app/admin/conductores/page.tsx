@@ -235,9 +235,23 @@ export default function AdminConductoresPage() {
   };
 
   const handleDelete = async (c: Conductor) => {
-    if (!(await confirmar({ title: "Dar de baja", message: `¿Dar de baja al conductor ${c.nombre}?`, confirmText: "Dar de baja", tone: "danger" }))) return;
-    const res = await fetch(`${API_URL}/api/admin/conductores/${c.id}`, { method: "DELETE", headers: getAuthHeaders() });
-    if (res.ok) { setMsg("Conductor dado de baja"); load(); }
+    if (!(await confirmar({
+      title: "Eliminar conductor",
+      message: `¿Eliminar a ${c.nombre}? Se anonimizarán sus datos personales, se conservará el historial operativo y financiero, y su correo quedará disponible para registrarlo nuevamente.`,
+      confirmText: "Eliminar y anonimizar",
+      tone: "danger",
+    }))) return;
+    setErr("");
+    setMsg("");
+    try {
+      const res = await fetch(`${API_URL}/api/admin/conductores/${c.id}`, { method: "DELETE", headers: getAuthHeaders() });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudo eliminar al conductor");
+      setMsg(data.message || "Conductor eliminado y datos personales anonimizados");
+      load();
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "No se pudo eliminar al conductor");
+    }
   };
 
   const renderStars = (rating: number) => {

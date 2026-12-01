@@ -280,10 +280,15 @@ export default function AdminClientesPage() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!(await confirmar({ title: "Eliminar cliente", message: "¿Eliminar este cliente?", confirmText: "Eliminar", tone: "danger" }))) return;
+    if (!(await confirmar({
+      title: "Eliminar cliente",
+      message: "Se anonimizarán los datos personales del cliente, se conservará su historial operativo y financiero, y su correo quedará disponible para registrarlo nuevamente.",
+      confirmText: "Eliminar y anonimizar",
+      tone: "danger",
+    }))) return;
     try {
       await deleteAdminUser(id);
-      setMsg("Cliente eliminado");
+      setMsg("Cliente eliminado y datos personales anonimizados; se conservó su historial.");
       load();
     } catch (e) { setErr(e instanceof Error ? e.message : "Error inesperado"); }
   };

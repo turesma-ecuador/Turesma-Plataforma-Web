@@ -4,6 +4,7 @@ const pool = require("../../config/db");
 const bcrypt = require("bcrypt");
 const { enviarCorreo } = require("../../config/mailer");
 const { normalizeRole } = require("../../config/catalogoHelpers");
+const { anonymizeUser } = require("../../config/anonymizeUser");
 const {
   createEmailVerification,
   createEmailVerificationToken,
@@ -505,49 +506,26 @@ const eliminarUsuarioAdmin = async (req, res) => {
     return res.status(400).json({ error: "ID de usuario inválido" });
   }
 
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
-      `DELETE FROM usuarios
-       WHERE id = $1
-       RETURNING id, nombre, email, rol, edad, capacidad_pasajeros, activo, creado_en`,
-      [userId]
-    );
-
-    if (result.rowCount === 0) {
+    await client.query("BEGIN");
+    const user = await anonymizeUser(client, userId);
+    if (!user) {
+      await client.query("ROLLBACK");
       return res.status(404).json({ error: "Usuario no encontrado" });
     }
+    await client.query("COMMIT");
 
     return res.status(200).json({
-      message: "Usuario eliminado correctamente",
-      user: result.rows[0],
+      message: "Usuario eliminado y datos personales anonimizados; se conservó su historial.",
+      user: { id: user.id, rol: user.rol, activo: false },
     });
   } catch (error) {
-    if (error.code === "23503") {
-      try {
-        const fallbackResult = await pool.query(
-          `UPDATE usuarios
-           SET activo = false
-           WHERE id = $1
-           RETURNING id, nombre, email, rol, edad, capacidad_pasajeros, activo, creado_en`,
-          [userId]
-        );
-
-        if (fallbackResult.rowCount === 0) {
-          return res.status(404).json({ error: "Usuario no encontrado" });
-        }
-
-        return res.status(200).json({
-          message: "El usuario tiene reservas relacionadas; se cambió a inactivo",
-          user: fallbackResult.rows[0],
-        });
-      } catch (fallbackError) {
-        console.error("Error inactivando usuario tras restricción FK:", fallbackError);
-        return res.status(500).json({ error: "Error interno del servidor" });
-      }
-    }
-
+    await client.query("ROLLBACK");
     console.error("Error eliminando usuario:", error);
     return res.status(500).json({ error: "Error interno del servidor" });
+  } finally {
+    client.release();
   }
 };
 

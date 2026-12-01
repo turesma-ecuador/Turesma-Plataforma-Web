@@ -1,6 +1,7 @@
 export {};
 
 const pool = require("../config/db");
+const { anonymizeUser } = require("../config/anonymizeUser");
 
 const bcrypt = require("bcrypt");
 const { normalizeRole } = require("../config/catalogoHelpers");
@@ -1031,18 +1032,22 @@ const eliminarMiCuenta = async (req: any, res: any) => {
   const userId = req.user?.id;
   if (!userId) return res.status(401).json({ error: "No autenticado" });
 
+  const client = await pool.connect();
   try {
-    const result = await pool.query("DELETE FROM usuarios WHERE id = $1 RETURNING id", [userId]);
-    if (result.rowCount === 0) return res.status(404).json({ error: "Usuario no encontrado" });
-    return res.status(200).json({ message: "Cuenta eliminada correctamente" });
-  } catch (error: any) {
-    if (error.code === "23503") {
-      // Tiene reservas relacionadas: se desactiva en lugar de borrar
-      await pool.query("UPDATE usuarios SET activo = false WHERE id = $1", [userId]);
-      return res.status(200).json({ message: "Cuenta desactivada (tenía reservas asociadas)" });
+    await client.query("BEGIN");
+    const user = await anonymizeUser(client, Number(userId));
+    if (!user) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Usuario no encontrado" });
     }
+    await client.query("COMMIT");
+    return res.status(200).json({ message: "Cuenta eliminada y datos personales anonimizados; se conservó el historial." });
+  } catch (error: any) {
+    await client.query("ROLLBACK");
     console.error("Error eliminando cuenta:", error);
     return res.status(500).json({ error: "Error interno del servidor" });
+  } finally {
+    client.release();
   }
 };
 
