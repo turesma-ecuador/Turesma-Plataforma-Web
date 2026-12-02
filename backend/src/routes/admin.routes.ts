@@ -144,6 +144,7 @@ const {
   getCalendario,
   actualizarCalendario,
   marcarMatriculado,
+  anularMatricula,
 } = require("../controllers/admin/matriculas.admin.controller");
 const {
   listarOperaciones,
@@ -371,5 +372,6 @@ router.get("/matriculas", listarMatriculas);
 router.get("/matriculas/calendario", getCalendario);
 router.put("/matriculas/calendario", actualizarCalendario);
 router.patch("/matriculas/:vehiculoId/matriculado", marcarMatriculado);
+router.patch("/matriculas/registros/:registroId/anular", anularMatricula);
 
 module.exports = router;

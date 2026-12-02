@@ -18,6 +18,7 @@ const { verifyToken } = require("./middleware/auth.middleware");
 const { authRateLimit } = require("./middleware/auth-rate-limit.middleware");
 const { servePrivateFile } = require("./controllers/private-files.controller");
 const { assertStorageConfig, getUploadsRoot } = require("./config/storage");
+const { procesarAvisosMatricula } = require("./controllers/admin/matriculas.admin.controller");
 
 const app = express();
 const uploadsRoot = getUploadsRoot();
@@ -91,6 +92,15 @@ const startServer = async () => {
   try {
     assertStorageConfig();
     await initDatabase();
+
+    const revisarMatriculas = () => {
+      void procesarAvisosMatricula().catch((error: any) => {
+        console.error("Error en el proceso automático de avisos de matrícula:", error);
+      });
+    };
+    revisarMatriculas();
+    const matriculaAvisosInterval = setInterval(revisarMatriculas, 6 * 60 * 60 * 1000);
+    matriculaAvisosInterval.unref();
 
     app.listen(PORT, () => {
       console.log(`Servidor corriendo en puerto ${PORT} - http://localhost:${PORT}`);

@@ -1673,9 +1673,42 @@ const initDatabase = async () => {
       id SERIAL PRIMARY KEY,
       vehiculo_id INT NOT NULL REFERENCES vehiculos(id) ON DELETE CASCADE,
       anio INT NOT NULL,
+      tipo VARCHAR(20) NOT NULL DEFAULT 'general',
       creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       UNIQUE (vehiculo_id, anio)
     );
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS matricula_registros (
+      id SERIAL PRIMARY KEY,
+      vehiculo_id INT NOT NULL REFERENCES vehiculos(id) ON DELETE CASCADE,
+      fecha_matricula DATE NOT NULL,
+      estado VARCHAR(20) NOT NULL DEFAULT 'registrada'
+        CHECK (estado IN ('registrada', 'anulada')),
+      registrado_por INT REFERENCES usuarios(id) ON DELETE SET NULL,
+      anulado_por INT REFERENCES usuarios(id) ON DELETE SET NULL,
+      motivo_anulacion TEXT,
+      creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      anulado_en TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS matricula_registros_vehiculo_fecha_idx
+      ON matricula_registros (vehiculo_id, fecha_matricula DESC, id DESC);
+    INSERT INTO matricula_registros (vehiculo_id, fecha_matricula)
+    SELECT v.id, v.fecha_matricula
+    FROM vehiculos v
+    WHERE v.fecha_matricula IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM matricula_registros mr WHERE mr.vehiculo_id = v.id
+      );
+  `);
+  await pool.query(`
+    ALTER TABLE matricula_avisos
+      ADD COLUMN IF NOT EXISTS tipo VARCHAR(20) NOT NULL DEFAULT 'general';
+    UPDATE matricula_avisos SET tipo = 'proximo' WHERE tipo = 'general';
+    ALTER TABLE matricula_avisos
+      DROP CONSTRAINT IF EXISTS matricula_avisos_vehiculo_id_anio_key;
+    CREATE UNIQUE INDEX IF NOT EXISTS matricula_avisos_vehiculo_anio_tipo_idx
+      ON matricula_avisos (vehiculo_id, anio, tipo);
   `);
 
   await pool.query(`
