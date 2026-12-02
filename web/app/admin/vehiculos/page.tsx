@@ -445,18 +445,24 @@ export default function AdminVehiculosPage() {
           <div className="lg:hidden divide-y divide-slate-100">
             {filtered.map((v) => (
               <div key={v.id} className="p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-start gap-3">
                     {v.imagen_url ? (
-                      <Image src={v.imagen_url} alt={v.placa} width={44} height={44} unoptimized className="w-11 h-11 rounded-xl object-cover border border-slate-100 shrink-0" />
+                      <Image src={v.imagen_url} alt={v.placa} width={44} height={44} unoptimized className="mt-1 w-11 h-11 rounded-xl object-cover border border-slate-100 shrink-0" />
                     ) : (
-                      <div className="w-11 h-11 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
+                      <div className="mt-1 w-11 h-11 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
                         <Car size={20} className="text-slate-400" />
                       </div>
                     )}
                     <div className="min-w-0">
                       <p className="font-bold text-slate-900 text-sm truncate">{v.placa}</p>
                       <p className="text-[11px] text-slate-400 truncate">{v.modelo || v.tipo} · {v.capacidad} pax</p>
+                      <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
+                        <span className="font-bold text-slate-600">Servicio:</span>{" "}
+                        {(v.dias_servicio || []).length
+                          ? v.dias_servicio.map((day) => DIAS_LABEL[day]).join(", ")
+                          : "Sin días configurados"}
+                      </p>
                     </div>
                   </div>
                   <span className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase border ${ESTADO_BADGE[v.estado] || ESTADO_BADGE.inactivo}`}>
@@ -467,13 +473,6 @@ export default function AdminVehiculosPage() {
                   <Users size={13} className="text-slate-400 shrink-0" />
                   {v.conductor_nombre ? <span className="truncate">{v.conductor_nombre}</span> : <span className="italic text-slate-300">Sin conductor asignado</span>}
                 </div>
-                {(v.dias_servicio || []).length > 0 && (
-                  <div className="flex gap-1 flex-wrap">
-                    {(v.dias_servicio || []).map(d => (
-                      <span key={d} className="text-[9px] font-black bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded">{DIAS_LABEL[d]}</span>
-                    ))}
-                  </div>
-                )}
                 <div className="flex gap-2 pt-1">
                   <button onClick={() => openEdit(v)} className="flex-1 flex items-center justify-center gap-1.5 py-2 text-[11px] font-black uppercase text-blue-600 bg-blue-50 rounded-lg">
                     <Edit3 size={14} /> Editar
@@ -491,9 +490,8 @@ export default function AdminVehiculosPage() {
               <thead>
                 <tr className="bg-slate-50/60 border-b border-slate-100">
                   <th className="w-8 px-1 py-2" aria-label="Orden" />
-                  <th className="w-[185px] px-1.5 py-2 text-[10px] font-black text-slate-400 uppercase tracking-widest">Vehículo</th>
+                  <th className="w-[245px] px-1.5 py-2 text-[10px] font-black text-slate-400 uppercase tracking-widest">Vehículo</th>
                   <th className="w-[175px] px-1.5 py-2 text-[10px] font-black text-slate-400 uppercase tracking-widest">Conductor</th>
-                  <th className="w-[200px] px-1.5 py-2 text-[10px] font-black text-slate-400 uppercase tracking-widest">Días servicio</th>
                   <th className="w-[150px] px-1.5 py-2 text-[10px] font-black text-slate-400 uppercase tracking-widest">Estado</th>
                   <th className="w-[90px] px-1.5 py-2 text-center text-[10px] font-black text-slate-400 uppercase tracking-widest">Acciones</th>
                 </tr>
@@ -525,6 +523,12 @@ export default function AdminVehiculosPage() {
                           <p className="text-base font-black italic uppercase tracking-tighter text-slate-900">{v.placa}</p>
                           <p className="max-w-[155px] truncate text-xs font-bold text-slate-600">{v.modelo || "Modelo sin especificar"}</p>
                           <p className="text-[10px] font-black uppercase tracking-wide text-slate-500">{v.tipo} <span className="font-bold normal-case text-slate-400">· {v.capacidad} pax</span></p>
+                          <p className="mt-1 max-w-[190px] whitespace-normal text-[10px] leading-relaxed text-slate-500">
+                            <span className="font-bold text-slate-600">Servicio:</span>{" "}
+                            {(v.dias_servicio || []).length
+                              ? v.dias_servicio.map((day) => DIAS_LABEL[day]).join(", ")
+                              : "Sin días configurados"}
+                          </p>
                         </div>
                       </div>
                     </td>
@@ -546,13 +550,6 @@ export default function AdminVehiculosPage() {
                       ) : (
                         <span className="text-[11px] font-bold italic text-slate-400">Sin asignar</span>
                       )}
-                    </td>
-                    <td className="px-1.5 py-2.5">
-                      <div className="flex flex-nowrap gap-1 whitespace-nowrap">
-                        {(v.dias_servicio || []).map(d => (
-                          <span key={d} className="rounded bg-blue-50 px-1.5 py-1 text-center text-[11px] font-black text-blue-700">{DIAS_LABEL[d]}</span>
-                        ))}
-                      </div>
                     </td>
                     <td className="px-1.5 py-2.5">
                       <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-black uppercase border ${ESTADO_BADGE[v.estado] || ESTADO_BADGE.inactivo}`}>
