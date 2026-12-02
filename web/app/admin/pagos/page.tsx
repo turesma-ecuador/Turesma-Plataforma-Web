@@ -61,6 +61,7 @@ export default function AdminPagosPage() {
   const [zoomImg, setZoomImg] = useState<string | null>(null);
   const [refundPayment, setRefundPayment] = useState<Pago | null>(null);
   const [refundForm, setRefundForm] = useState({ monto: "", motivo: "" });
+  const [confirmRefundCancellation, setConfirmRefundCancellation] = useState(false);
   const [refundToComplete, setRefundToComplete] = useState<{ id: number; monto: number; reserva_id: number } | null>(null);
   const [completionReference, setCompletionReference] = useState("");
   const [focusedPaymentId, setFocusedPaymentId] = useState<number | null>(null);
@@ -162,6 +163,7 @@ export default function AdminPagosPage() {
 
   const abrirReembolso = (pago: Pago) => {
     setRefundPayment(pago);
+    setConfirmRefundCancellation(false);
     setRefundForm({
       monto: Math.max(0, Number(pago.monto) - Number(pago.monto_reembolsado || 0) - Number(pago.monto_reembolso_pendiente || 0)).toFixed(2),
       motivo: "",
@@ -178,7 +180,11 @@ export default function AdminPagosPage() {
       const response = await fetch(`${API}/api/admin/pagos/${refundPayment.id}/reembolso`, {
         method: "POST",
         headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify({ ...refundForm, monto: Number(refundForm.monto) }),
+        body: JSON.stringify({
+          ...refundForm,
+          monto: Number(refundForm.monto),
+          cancelar_reserva: requiereCancelarReserva && confirmRefundCancellation,
+        }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "No se pudo registrar la devolución");
@@ -219,6 +225,20 @@ export default function AdminPagosPage() {
 
   const requiereAtencion = (pago: Pago) =>
     pago.estado === "pendiente" || (pago.reembolsos || []).some((reembolso) => reembolso.estado === "pendiente");
+  const saldoReservaPendienteDevolver = refundPayment
+    ? Math.max(
+      0,
+      Number(refundPayment.reserva_monto_pagado || 0)
+        - pagos
+          .filter((pago) => pago.reserva_id === refundPayment.reserva_id)
+          .reduce((total, pago) => total + Number(pago.monto_reembolso_pendiente || 0), 0),
+    )
+    : 0;
+  const solicitaDevolucionTotal = Boolean(refundPayment)
+    && Number(refundForm.monto) >= saldoReservaPendienteDevolver - 0.01;
+  const requiereCancelarReserva = Boolean(refundPayment)
+    && solicitaDevolucionTotal
+    && refundPayment?.reserva_estado !== "cancelada";
   const paymentCounts = {
     por_atender: pagos.filter(requiereAtencion).length,
     atendidos: pagos.filter((pago) => !requiereAtencion(pago)).length,
@@ -379,7 +399,7 @@ export default function AdminPagosPage() {
                 </button>
                 {isAdmin && Number(p.monto) - Number(p.monto_reembolsado || 0) - Number(p.monto_reembolso_pendiente || 0) > 0.01 && (
                   <button type="button" onClick={() => abrirReembolso(p)} className="w-full rounded-xl bg-amber-50 py-2.5 text-[10px] font-black uppercase tracking-widest text-amber-800 hover:bg-amber-100">
-                    Solicitar devolución manual
+                    Reembolsar
                   </button>
                 )}
                 {(p.reembolsos || []).length > 0 && (
@@ -453,7 +473,7 @@ export default function AdminPagosPage() {
         <div className="fixed inset-0 z-[105] flex items-center justify-center bg-[#0b0f1a]/80 p-4 backdrop-blur-sm">
           <div className="w-full max-w-lg space-y-4 rounded-3xl bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
-              <div><p className="text-xs font-black uppercase tracking-widest text-amber-700">Solo administración</p><h2 className="mt-1 text-xl font-black text-slate-950">Solicitar devolución</h2></div>
+              <div><p className="text-xs font-black uppercase tracking-widest text-amber-700">Solo administración</p><h2 className="mt-1 text-xl font-black text-slate-950">Reembolsar</h2></div>
               <button type="button" onClick={() => setRefundPayment(null)} aria-label="Cerrar formulario de devolución" className="rounded-lg p-2 hover:bg-slate-100"><X size={20} /></button>
             </div>
             <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
@@ -463,15 +483,23 @@ export default function AdminPagosPage() {
             <label className="block text-xs font-black uppercase tracking-wider text-slate-500">Monto a devolver
               <input type="number" min="0.01" max={Math.max(0, Number(refundPayment.monto) - Number(refundPayment.monto_reembolsado || 0) - Number(refundPayment.monto_reembolso_pendiente || 0)).toFixed(2)} step="0.01" value={refundForm.monto} onChange={(event) => setRefundForm({ ...refundForm, monto: event.target.value })} className={`${INPUT} mt-1`} />
             </label>
-            {Number(refundForm.monto) >= Number(refundPayment.reserva_monto_pagado || 0) - 0.01 && (
-              <p className="rounded-lg bg-red-50 p-3 text-xs font-semibold text-red-700">Si esta devolución deja en cero el saldo pagado de la reserva, primero debe estar cancelada.</p>
+            {requiereCancelarReserva && (
+              <label className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs leading-relaxed text-red-900">
+                <input
+                  type="checkbox"
+                  checked={confirmRefundCancellation}
+                  onChange={(event) => setConfirmRefundCancellation(event.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 accent-red-600"
+                />
+                <span>Confirmo cancelar la reserva #{refundPayment.reserva_id} junto con esta devolución total. También se cancelarán sus servicios pendientes de despacho.</span>
+              </label>
             )}
             <label className="block text-xs font-black uppercase tracking-wider text-slate-500">Motivo excepcional
               <textarea required minLength={5} maxLength={500} rows={3} value={refundForm.motivo} onChange={(event) => setRefundForm({ ...refundForm, motivo: event.target.value })} className={`${INPUT} mt-1 resize-none`} placeholder="Explica el motivo de la devolución" />
             </label>
             <div className="flex gap-3">
               <button type="button" onClick={() => setRefundPayment(null)} className="flex-1 rounded-xl border-2 border-slate-100 py-3 text-xs font-black uppercase tracking-widest text-slate-500">Cancelar</button>
-              <button type="button" onClick={() => void registrarReembolso()} disabled={actingId === refundPayment.id || refundForm.motivo.trim().length < 5 || Number(refundForm.monto) <= 0} className="flex-1 rounded-xl bg-amber-600 py-3 text-xs font-black uppercase tracking-widest text-white disabled:opacity-50">{actingId === refundPayment.id ? "Guardando..." : "Registrar como pendiente"}</button>
+              <button type="button" onClick={() => void registrarReembolso()} disabled={actingId === refundPayment.id || refundForm.motivo.trim().length < 5 || Number(refundForm.monto) <= 0 || (requiereCancelarReserva && !confirmRefundCancellation)} className="flex-1 rounded-xl bg-amber-600 py-3 text-xs font-black uppercase tracking-widest text-white disabled:opacity-50">{actingId === refundPayment.id ? "Guardando..." : requiereCancelarReserva ? "Cancelar y solicitar devolución" : "Registrar como pendiente"}</button>
             </div>
           </div>
         </div>

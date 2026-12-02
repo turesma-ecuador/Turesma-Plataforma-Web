@@ -38,9 +38,18 @@ const client = {
           ...state.payment,
           total: state.reservation.total,
           reserva_estado: state.reservation.estado,
+          estado_operativo: state.reservation.estado_operativo || null,
         }],
         rowCount: 1,
       };
+    }
+    if (query.startsWith("select id from operaciones")) {
+      return state.operations.some(operation => ["en_curso", "completada"].includes(operation.estado))
+        ? { rows: [{ id: state.operations.find(operation => ["en_curso", "completada"].includes(operation.estado)).id }], rowCount: 1 }
+        : { rows: [], rowCount: 0 };
+    }
+    if (query.startsWith("select id from reserva_historial")) {
+      return state.driverStarted ? { rows: [{ id: 1 }], rowCount: 1 } : { rows: [], rowCount: 0 };
     }
     if (query.startsWith("select coalesce(sum(monto), 0) as total from reembolsos_reserva where pago_id")) {
       const total = state.refunds
@@ -119,6 +128,23 @@ const client = {
       return { rows: [], rowCount: 1 };
     }
     if (query.startsWith("insert into reserva_historial")) return { rows: [], rowCount: 1 };
+    if (query.startsWith("insert into operacion_historial")) {
+      state.operationHistory.push({ operacion_id: Number(params[0]), estado_anterior: params[2] });
+      return { rows: [], rowCount: 1 };
+    }
+    if (query.startsWith("update reservas set estado = 'cancelada'")) {
+      state.reservation.estado = "cancelada";
+      state.reservation.estado_operativo = "cancelada";
+      return { rows: [], rowCount: 1 };
+    }
+    if (query.startsWith("with affected as (") && query.includes("update operaciones o set estado = 'cancelada'")) {
+      const affected = state.operations.filter(operation => ["programada", "asignada", "incidencia"].includes(operation.estado));
+      affected.forEach(operation => { operation.estado = "cancelada"; });
+      return {
+        rows: affected.map(operation => ({ id: operation.id, estado_anterior: "asignada" })),
+        rowCount: affected.length,
+      };
+    }
     throw new Error(`Unexpected query: ${query}`);
   },
   release() {},
@@ -199,6 +225,9 @@ const setup = ({ paymentState = "pendiente", reservationState = "pendiente_pago"
     queries: [],
     notifications: [],
     reservationUpdates: [],
+    operations: [],
+    operationHistory: [],
+    driverStarted: false,
     customerNotifications: 0,
     concurrentPaymentState: null,
     duplicateReference: false,
@@ -347,20 +376,55 @@ test("responde correctamente cuando no existe el pago o la devolución", async (
   assert.equal(missingRefund.statusCode, 404);
 });
 
-test("exige cancelar la reserva antes de solicitar el reembolso total", async () => {
+test("requiere confirmación explícita y cancela la reserva junto con la solicitud de devolución total", async () => {
   setup({ paymentState: "aprobado", reservationState: "confirmada" });
   state.reservation.monto_pagado = 100;
-  const res = response();
+  state.operations = [{ id: 91, estado: "asignada" }];
+  const withoutConfirmation = response();
   await registrarReembolso({
     params: { id: "61" },
     user: { id: 11 },
     body: { monto: 100, motivo: "Devolución total solicitada" },
+  }, withoutConfirmation);
+
+  assert.equal(withoutConfirmation.statusCode, 409);
+  assert.match(withoutConfirmation.body.error, /confirma la cancelación/i);
+  assert.equal(state.refunds.length, 0);
+  assert.equal(state.queries.some(({ query }) => query.startsWith("insert into reembolsos_reserva")), false);
+  assert.equal(state.reservation.estado, "confirmada");
+
+  const res = response();
+  await registrarReembolso({
+    params: { id: "61" },
+    user: { id: 11 },
+    body: { monto: 100, motivo: "Devolución total solicitada", cancelar_reserva: true },
+  }, res);
+
+  assert.equal(res.statusCode, 201);
+  assert.equal(res.body.reserva_cancelada, true);
+  assert.equal(state.refunds.length, 1);
+  assert.equal(state.refunds[0].estado, "pendiente");
+  assert.equal(state.reservation.estado, "cancelada");
+  assert.equal(state.operations[0].estado, "cancelada");
+  assert.deepEqual(state.operationHistory, [{ operacion_id: 91, estado_anterior: "asignada" }]);
+  assert.ok(state.queries.some(({ query }) => query.startsWith("update reservas set estado = 'cancelada'")));
+});
+
+test("no cancela ni registra devolución total si el servicio ya comenzó", async () => {
+  setup({ paymentState: "aprobado", reservationState: "confirmada" });
+  state.reservation.monto_pagado = 100;
+  state.reservation.estado_operativo = "en_curso";
+  const res = response();
+  await registrarReembolso({
+    params: { id: "61" },
+    user: { id: 11 },
+    body: { monto: 100, motivo: "Devolución total solicitada", cancelar_reserva: true },
   }, res);
 
   assert.equal(res.statusCode, 409);
-  assert.match(res.body.error, /primero debe cancelarse/i);
+  assert.match(res.body.error, /ya comenzó o terminó/i);
+  assert.equal(state.reservation.estado, "confirmada");
   assert.equal(state.refunds.length, 0);
-  assert.equal(state.queries.some(({ query }) => query.startsWith("insert into reembolsos_reserva")), false);
 });
 
 test("reserva una devolución parcial sin afirmar que el dinero ya fue transferido", async () => {
@@ -406,11 +470,12 @@ test("impide comprometer el mismo saldo con solicitudes de devolución pendiente
   await registrarReembolso({
     params: { id: "61" },
     user: { id: 11 },
-    body: { monto: 60, motivo: "Devolver todo lo restante" },
+    body: { monto: 60, motivo: "Devolver todo lo restante", cancelar_reserva: true },
   }, fullBalance);
-  assert.equal(fullBalance.statusCode, 409);
-  assert.match(fullBalance.body.error, /primero debe cancelarse/i);
-  assert.equal(state.refunds.length, 1);
+  assert.equal(fullBalance.statusCode, 201);
+  assert.equal(fullBalance.body.reserva_cancelada, true);
+  assert.equal(state.refunds.length, 2);
+  assert.equal(state.reservation.estado, "cancelada");
 });
 
 test("completa un reembolso parcial y recalcula el saldo pagado", async () => {

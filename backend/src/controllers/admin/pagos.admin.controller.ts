@@ -125,10 +125,12 @@ const registrarReembolso = async (req: any, res: any) => {
   let reservationId: number;
   let customerId: number;
   let saved: any;
+  let reservationCancelled = false;
   try {
     await client.query("BEGIN");
     const paymentResult = await client.query(
-      `SELECT p.id, p.reserva_id, p.usuario_id, p.monto, p.estado, r.total, r.estado AS reserva_estado
+      `SELECT p.id, p.reserva_id, p.usuario_id, p.monto, p.estado, r.total, r.estado AS reserva_estado,
+              r.estado_operativo
        FROM pagos_reserva p JOIN reservas r ON r.id = p.reserva_id
        WHERE p.id = $1 FOR UPDATE OF p, r`,
       [pagoId]
@@ -164,8 +166,68 @@ const registrarReembolso = async (req: any, res: any) => {
       return res.status(409).json({ error: "La devolución supera el monto neto pagado en la reserva" });
     }
     if (netAfterReservedRefunds <= 0.01 && payment.reserva_estado !== "cancelada") {
-      await client.query("ROLLBACK");
-      return res.status(409).json({ error: "Para devolver el saldo total pagado, primero debe cancelarse la reserva" });
+      if (req.body?.cancelar_reserva !== true) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "Confirma la cancelación de la reserva para solicitar la devolución total" });
+      }
+      if (!["pendiente", "pendiente_pago", "confirmada"].includes(payment.reserva_estado)
+        || payment.estado_operativo === "en_curso") {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "No se puede cancelar esta reserva porque ya comenzó o terminó el servicio" });
+      }
+      const startedOperation = await client.query(
+        `SELECT id FROM operaciones
+         WHERE reserva_id = $1 AND estado IN ('en_curso', 'completada')
+         LIMIT 1`,
+        [payment.reserva_id]
+      );
+      if (startedOperation.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "El despacho indica que el viaje ya comenzó o terminó; no se puede cancelar esta reserva" });
+      }
+      const driverStarted = await client.query(
+        `SELECT id FROM reserva_historial
+         WHERE reserva_id = $1 AND accion = 'inicio_viaje_conductor'
+         LIMIT 1`,
+        [payment.reserva_id]
+      );
+      if (driverStarted.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "El conductor ya registró el inicio; no se puede cancelar esta reserva" });
+      }
+      await client.query(
+        "UPDATE reservas SET estado = 'cancelada', estado_operativo = 'cancelada' WHERE id = $1",
+        [payment.reserva_id]
+      );
+      const operations = await client.query(
+        `WITH affected AS (
+           SELECT id, estado FROM operaciones
+           WHERE reserva_id = $1 AND estado IN ('programada', 'asignada', 'incidencia')
+           FOR UPDATE
+         )
+         UPDATE operaciones o SET estado = 'cancelada', actualizado_en = CURRENT_TIMESTAMP
+         FROM affected a WHERE o.id = a.id
+         RETURNING o.id, a.estado AS estado_anterior`,
+        [payment.reserva_id]
+      );
+      for (const operation of operations.rows) {
+        await client.query(
+          `INSERT INTO operacion_historial (operacion_id, usuario_id, accion, estado_anterior, estado_nuevo, detalle)
+           VALUES ($1, $2, 'cancelacion_reserva_admin', $3, 'cancelada', $4::jsonb)`,
+          [operation.id, req.user?.id || null, operation.estado_anterior, JSON.stringify({ reserva_id: payment.reserva_id })]
+        );
+      }
+      await client.query(
+        `INSERT INTO reserva_historial (reserva_id, usuario_id, accion, estado_anterior, estado_nuevo, detalle)
+         VALUES ($1, $2, 'cambio_estado_admin', $3, 'cancelada', $4::jsonb)`,
+        [
+          payment.reserva_id,
+          req.user?.id || null,
+          payment.reserva_estado,
+          JSON.stringify({ motivo: "Cancelación asociada a una devolución total" }),
+        ]
+      );
+      reservationCancelled = true;
     }
 
     const savedResult = await client.query(
@@ -199,15 +261,16 @@ const registrarReembolso = async (req: any, res: any) => {
   await crearNotificacion(
     req.user?.id,
     customerId,
-    `Se registró una solicitud de devolución por $${monto.toFixed(2)} para tu reserva #${reservationId}. El dinero aún no se ha transferido; recibirás otra notificación cuando se procese.`,
+    `Se registró una solicitud de devolución por $${monto.toFixed(2)} para tu reserva #${reservationId}.${reservationCancelled ? " La reserva fue cancelada." : ""} El dinero aún no se ha transferido; recibirás otra notificación cuando se procese.`,
     reservationId,
     "reserva",
     reservationId,
-    `A refund request of $${monto.toFixed(2)} has been recorded for reservation #${reservationId}. The money has not been transferred yet; you'll receive another notification when it is processed.`
+    `A refund request of $${monto.toFixed(2)} has been recorded for reservation #${reservationId}.${reservationCancelled ? " The reservation was cancelled." : ""} The money has not been transferred yet; you'll receive another notification when it is processed.`
   );
   return res.status(201).json({
-    message: "Solicitud de devolución registrada como pendiente. No se transfirió dinero.",
+    message: `Solicitud de devolución registrada como pendiente.${reservationCancelled ? " Reserva cancelada." : ""} No se transfirió dinero.`,
     reembolso: saved,
+    reserva_cancelada: reservationCancelled,
   });
 };
 

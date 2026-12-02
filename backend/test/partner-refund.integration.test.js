@@ -114,6 +114,12 @@ const pool = {
           const gross = state.payment.reserva_id === Number(params[0]) ? state.payment.monto : 0;
           return result([{ neto: gross - totalRefunded, pendiente: pending, devuelto: totalRefunded }]);
         }
+        if (query.startsWith("select id from operaciones") || query.startsWith("select id from reserva_historial")) return result();
+        if (query.startsWith("update reservas set estado = 'cancelada'")) {
+          Object.assign(state.reservation, { estado: "cancelada", estado_operativo: "cancelada" });
+          return result([state.reservation]);
+        }
+        if (query.startsWith("with affected as (") && query.includes("update operaciones o set estado = 'cancelada'")) return result();
         if (query.startsWith("insert into reembolsos_reserva")) {
           const refund = {
             id: state.nextRefundId++,
@@ -264,7 +270,7 @@ test("administra empresas asociadas y gestiona devoluciones manuales con permiso
     assert.equal(state.vehicles[0].activo, false);
   });
 
-  await t.test("solicita y completa devoluciones manuales; una devolución total exige reserva cancelada", async () => {
+  await t.test("solicita y completa devoluciones; la total cancela la reserva en el mismo flujo", async () => {
     const payload = {
       monto: 20,
       motivo: "Servicio cancelado por emergencia",
@@ -281,14 +287,19 @@ test("administra empresas asociadas y gestiona devoluciones manuales con permiso
     const totalPayload = { ...payload, monto: 60 };
     const notCancelled = await request("/pagos/601/reembolso", "admin", { method: "POST", body: totalPayload });
     assert.equal(notCancelled.status, 409);
-    assert.match(notCancelled.body.error, /primero debe cancelarse/i);
+    assert.match(notCancelled.body.error, /confirma la cancelación/i);
     assert.equal(state.refunds.length, 1);
+    assert.equal(state.reservation.estado, "confirmada");
 
-    state.reservation.estado = "cancelada";
-    const registered = await request("/pagos/601/reembolso", "admin", { method: "POST", body: totalPayload });
+    const registered = await request("/pagos/601/reembolso", "admin", {
+      method: "POST",
+      body: { ...totalPayload, cancelar_reserva: true },
+    });
     assert.equal(registered.status, 201, JSON.stringify(registered.body));
     assert.equal(registered.body.reembolso.estado, "pendiente");
+    assert.equal(registered.body.reserva_cancelada, true);
     assert.equal(state.refunds.length, 2);
+    assert.equal(state.reservation.estado, "cancelada");
 
     const completedPartial = await request(`/reembolsos/${state.refunds[0].id}/completar`, "admin", {
       method: "PATCH",
