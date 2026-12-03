@@ -196,14 +196,10 @@ export default function AdminRutaPage() {
     <div className="space-y-5 animate-in fade-in duration-500">
 
       {/* RESUMEN */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm">
           <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Vehículos en vivo</p>
           <p className="text-3xl font-black italic tracking-tighter text-emerald-600 mt-1">{ubicaciones.length}</p>
-        </div>
-        <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm">
-          <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Actualización</p>
-          <p className="text-sm font-black text-slate-700 mt-2 flex items-center gap-1"><Clock size={13} />cada 2s</p>
         </div>
         <div className="hidden sm:block bg-white rounded-2xl p-4 border border-slate-100 shadow-sm">
           <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Mapa</p>

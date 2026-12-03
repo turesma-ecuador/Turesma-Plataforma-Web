@@ -125,6 +125,11 @@ const ESTADO_LABEL: Record<string, string> = {
   rechazada: "Rechazada",
 };
 
+const formatCalendarDate = (value?: string | null) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || "");
+  return match ? `${Number(match[3])}/${Number(match[2])}/${match[1]}` : value || "";
+};
+
 type NegoItem = { actor: string; precio: number | null; mensaje: string | null; creado_en: string };
 const INPUT_CLS = "w-full rounded-xl border-2 border-slate-100 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 outline-none transition-all focus:border-[#E31E24] focus:bg-white placeholder:font-normal";
 
@@ -856,12 +861,12 @@ function AdminCotizacionesContent() {
                         {c.itinerario?.length ? <p className="mt-1 max-w-[280px] truncate text-[10px] font-semibold text-violet-700">{c.origen} → {c.itinerario.map(point => point.label).join(" → ")}</p> : null}
                       </td>
                       <td className="px-5 py-4 text-xs font-bold text-slate-600 whitespace-nowrap">
-                        {new Date(c.fecha_servicio).toLocaleDateString("es-EC")}
+                        {formatCalendarDate(c.fecha_servicio)}
                         {c.fecha_fin && c.fecha_fin !== c.fecha_servicio && (
-                          <span className="block text-[10px] text-[#E31E24] font-black">→ {new Date(c.fecha_fin).toLocaleDateString("es-EC")}</span>
+                          <span className="block text-[10px] text-[#E31E24] font-black">→ {formatCalendarDate(c.fecha_fin)}</span>
                         )}
                         {c.fecha_regreso && (
-                          <span className="block text-[10px] text-blue-600 font-black">Regreso: {new Date(c.fecha_regreso).toLocaleDateString("es-EC")}{c.hora_regreso ? ` · ${c.hora_regreso}` : ""}</span>
+                          <span className="block text-[10px] text-blue-600 font-black">Regreso: {formatCalendarDate(c.fecha_regreso)}{c.hora_regreso ? ` · ${c.hora_regreso}` : ""}</span>
                         )}
                       </td>
                       <td className="px-5 py-4 text-sm font-black text-slate-700">{c.num_personas}</td>
@@ -1014,8 +1019,8 @@ function AdminCotizacionesContent() {
                     </p>
                     <p className="mt-1 text-xs text-slate-600">
                       {group.origen || "Salida por definir"} → {group.destino || "Destino(s) por definir"}
-                      {group.fecha_servicio ? ` · ${new Date(`${String(group.fecha_servicio).slice(0, 10)}T00:00:00`).toLocaleDateString("es-EC")}` : ""}
-                      {group.fecha_fin ? ` — ${new Date(`${String(group.fecha_fin).slice(0, 10)}T00:00:00`).toLocaleDateString("es-EC")}` : ""}
+                      {group.fecha_servicio ? ` · ${formatCalendarDate(group.fecha_servicio)}` : ""}
+                      {group.fecha_fin ? ` — ${formatCalendarDate(group.fecha_fin)}` : ""}
                       {group.hora_salida ? ` · ${group.hora_salida}` : ""}
                     </p>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
@@ -1213,8 +1218,8 @@ function AdminCotizacionesContent() {
                 <div className="bg-slate-50 rounded-2xl p-4">
                   <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1 flex items-center gap-1"><Calendar size={9} />Fecha</p>
                   <p className="text-sm font-bold text-slate-700">
-                    {new Date(selected.fecha_servicio).toLocaleDateString("es-EC")}
-                    {selected.fecha_fin && selected.fecha_fin !== selected.fecha_servicio && ` → ${new Date(selected.fecha_fin).toLocaleDateString("es-EC")}`}
+                    {formatCalendarDate(selected.fecha_servicio)}
+                    {selected.fecha_fin && selected.fecha_fin !== selected.fecha_servicio && ` → ${formatCalendarDate(selected.fecha_fin)}`}
                   </p>
                 </div>
                 {selected.fecha_regreso && (
@@ -1223,7 +1228,7 @@ function AdminCotizacionesContent() {
                       <Calendar size={9} /> Regreso en otra fecha
                     </p>
                     <p className="text-sm font-bold text-slate-700">
-                      {new Date(selected.fecha_regreso).toLocaleDateString("es-EC")}
+                      {formatCalendarDate(selected.fecha_regreso)}
                       {selected.hora_regreso && ` · Recogida a las ${selected.hora_regreso}`}
                     </p>
                     <p className="mt-1 text-xs text-slate-500">{selected.destino} → {selected.origen}</p>

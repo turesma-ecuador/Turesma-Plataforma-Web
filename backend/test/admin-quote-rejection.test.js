@@ -11,6 +11,17 @@ const client = {
     const query = normalize(sql);
     queries.push({ query, params });
     if (["begin", "commit", "rollback"].includes(query)) return { rows: [], rowCount: 0 };
+    if (query.startsWith("select *, fecha_servicio::text as fecha_servicio_calendario")) {
+      return {
+        rows: quote ? [{
+          ...quote,
+          fecha_servicio_calendario: quote.fecha_servicio,
+          fecha_fin_calendario: quote.fecha_fin,
+          fecha_regreso_calendario: quote.fecha_regreso,
+        }] : [],
+        rowCount: quote ? 1 : 0,
+      };
+    }
     if (query.startsWith("select * from cotizaciones where id = $1 for update")) {
       return { rows: quote ? [{ ...quote }] : [], rowCount: quote ? 1 : 0 };
     }
@@ -148,6 +159,10 @@ test("no permite rechazar una cotización asignada a otro administrador", async 
 
 test("aprobar una cotización crea una reserva pendiente de pago que no puede rechazarse como cotización", async () => {
   setup("pendiente");
+  quote.fecha_servicio = "2026-12-01";
+  quote.hora_salida = "22:25";
+  quote.hora_llegada_estimada = "04:28";
+  quote.duracion_estimada_minutos = 363;
   const approval = response();
   await aprobarCotizacion({
     params: { id: "44" },
@@ -164,6 +179,9 @@ test("aprobar una cotización crea una reserva pendiente de pago que no puede re
   assert.equal(reservationInsert.params[18], "pendiente_pago");
   assert.equal(reservationInsert.params[19], "Manta");
   assert.equal(reservationInsert.params[20], "Quito");
+  assert.equal(reservationInsert.params[1], "2026-12-01");
+  assert.equal(reservationInsert.params[5], "2026-12-01 22:25:00");
+  assert.equal(reservationInsert.params[6], "2026-12-02 04:28:00");
 
   const rejection = response();
   await rechazarCotizacion({

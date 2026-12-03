@@ -639,7 +639,6 @@ const recomendarAsignacion = async (req: any, res: any) => {
   if (
     (horaInicio !== null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(horaInicio))
     || (horaFin !== null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(horaFin))
-    || (horaInicio && horaFin && horaFin <= horaInicio)
   ) {
     return invalidAvailabilityRequest("INVALID_ASSIGNMENT_TIME_RANGE");
   }
@@ -707,6 +706,15 @@ const recomendarAsignacion = async (req: any, res: any) => {
           ];
         }
       }
+    }
+
+    if (schedulePeriods.some((period: any) =>
+      period.startDate === period.endDate
+      && period.startTime
+      && period.endTime
+      && period.endTime <= period.startTime
+    )) {
+      return invalidAvailabilityRequest("INVALID_ASSIGNMENT_TIME_RANGE");
     }
 
     const evaluatedSql = `

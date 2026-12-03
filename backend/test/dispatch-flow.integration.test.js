@@ -950,9 +950,13 @@ test("despacha, recomienda, asigna, sincroniza estados y reabre usando HTTP con 
     const duplicate = await request("/api/admin/operaciones/reservas/801/despachar", { method: "POST", body: {} });
     assert.equal(duplicate.status, 409);
 
+    const operationForInvalidSchedule = operationFor(operationId);
+    const validEndTime = operationForInvalidSchedule.hora_fin;
+    operationForInvalidSchedule.hora_fin = "08:59";
     const invalidSchedule = await request(
-      `/api/admin/inteligencia/asignacion-recomendada?solo_disponibles=true&fecha=2026-10-21&fecha_fin=2026-10-23&pasajeros=8&hora_inicio=09%3A00&hora_fin=08%3A59&operacion_id=${operationId}`
+      `/api/admin/inteligencia/asignacion-recomendada?solo_disponibles=true&fecha=2026-10-21&fecha_fin=2026-10-21&pasajeros=8&hora_inicio=09%3A00&hora_fin=08%3A59&operacion_id=${operationId}`
     );
+    operationForInvalidSchedule.hora_fin = validEndTime;
     assert.equal(invalidSchedule.status, 400);
     assert.equal(invalidSchedule.body.code, "INVALID_ASSIGNMENT_TIME_RANGE");
     assert.equal(invalidSchedule.body.error, "No se pudo consultar la disponibilidad.");
@@ -964,6 +968,23 @@ test("despacha, recomienda, asigna, sincroniza estados y reabre usando HTTP con 
     assert.equal(availableResources.body.data.vehiculos[0].tipo, "bus");
     assert.deepEqual(availableResources.body.data.conductores.map((driver) => driver.id), [302]);
     assert.equal(state.decisions.length, 0, "Cargar los recursos no debe registrar una recomendación");
+
+    const outboundOperation = operationFor(operationId);
+    const outboundSchedule = {
+      fecha_programada: outboundOperation.fecha_programada,
+      fecha_fin_programada: outboundOperation.fecha_fin_programada,
+      hora_inicio: outboundOperation.hora_inicio,
+      hora_fin: outboundOperation.hora_fin,
+    };
+    Object.assign(outboundOperation, {
+      fecha_programada: "2026-12-01",
+      fecha_fin_programada: "2026-12-02",
+      hora_inicio: "22:25",
+      hora_fin: "04:28",
+    });
+    const overnightResources = await request(`/api/admin/inteligencia/asignacion-recomendada?solo_disponibles=true&pasajeros=8&hora_inicio=22%3A25&hora_fin=04%3A28&operacion_id=${operationId}`);
+    Object.assign(outboundOperation, outboundSchedule);
+    assert.equal(overnightResources.status, 200, JSON.stringify(overnightResources.body));
 
     state.drivers.find((driver) => driver.usuario_id === 302).fecha_licencia_vencimiento = null;
     const missingLicenseResources = await request(`/api/admin/inteligencia/asignacion-recomendada?solo_disponibles=true&fecha=2026-10-21&fecha_fin=2026-10-23&pasajeros=8&hora_inicio=09%3A00&hora_fin=11%3A00&operacion_id=${operationId}`);

@@ -56,9 +56,9 @@ const toEstimatedArrivalTimestamp = (date: string, departureTime: any, arrivalTi
 // definitiva de vehículo y conductor se realiza en el flujo de Despacho.
 const crearReservaDesdeCotizacion = async (client: any, c: any, precioFinal: number) => {
   const estadoInicial = Number(precioFinal) > 0 ? "pendiente_pago" : "confirmada";
-  const fechaServicio = toDateOnly(c.fecha_servicio);
-  const fechaFin = toDateOnly(c.fecha_fin);
-  const fechaRegreso = toDateOnly(c.fecha_regreso);
+  const fechaServicio = toDateOnly(c.fecha_servicio_calendario || c.fecha_servicio);
+  const fechaFin = toDateOnly(c.fecha_fin_calendario || c.fecha_fin);
+  const fechaRegreso = toDateOnly(c.fecha_regreso_calendario || c.fecha_regreso);
   if (!fechaServicio) {
     throw new Error(`La cotización #${c.id} no tiene una fecha de servicio válida`);
   }
@@ -247,7 +247,13 @@ const aprobarCotizacion = async (req: any, res: any) => {
   try {
     await client.query("BEGIN");
 
-    const cot = await client.query("SELECT * FROM cotizaciones WHERE id = $1 FOR UPDATE", [id]);
+    const cot = await client.query(
+      `SELECT *, fecha_servicio::text AS fecha_servicio_calendario,
+              fecha_fin::text AS fecha_fin_calendario,
+              fecha_regreso::text AS fecha_regreso_calendario
+       FROM cotizaciones WHERE id = $1 FOR UPDATE`,
+      [id]
+    );
     if (cot.rowCount === 0) {
       await client.query("ROLLBACK");
       return res.status(404).json({ error: "Cotización no encontrada" });
@@ -357,7 +363,13 @@ const responderCotizacion = async (req: any, res: any) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const cot = await client.query("SELECT * FROM cotizaciones WHERE id = $1 FOR UPDATE", [id]);
+    const cot = await client.query(
+      `SELECT *, fecha_servicio::text AS fecha_servicio_calendario,
+              fecha_fin::text AS fecha_fin_calendario,
+              fecha_regreso::text AS fecha_regreso_calendario
+       FROM cotizaciones WHERE id = $1 FOR UPDATE`,
+      [id]
+    );
     if (cot.rowCount === 0) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Cotización no encontrada" }); }
     const c = cot.rows[0];
     if (Number(c.usuario_id) !== Number(userId)) { await client.query("ROLLBACK"); return res.status(403).json({ error: "No autorizado" }); }

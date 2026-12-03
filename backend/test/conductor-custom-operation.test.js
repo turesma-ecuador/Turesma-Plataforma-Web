@@ -52,6 +52,14 @@ const pool = {
         const query = normalized(sql);
         state.quoteQueries.push(query);
         if (["begin", "commit", "rollback"].includes(query)) return result();
+        if (query.startsWith("select *, fecha_servicio::text as fecha_servicio_calendario")) {
+          return result([{
+            ...state.quote,
+            fecha_servicio_calendario: state.quote.fecha_servicio || null,
+            fecha_fin_calendario: state.quote.fecha_fin || null,
+            fecha_regreso_calendario: state.quote.fecha_regreso || null,
+          }]);
+        }
         if (query.startsWith("select * from cotizaciones where id = $1 for update")) {
           return result([{ ...state.quote }]);
         }
