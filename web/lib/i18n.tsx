@@ -154,7 +154,7 @@ const translations: Record<string, string> = {
   "No pudimos verificar tu sesión por un problema temporal. Reintenta o ingresa con tus credenciales.": "We couldn't verify your session due to a temporary issue. Try again or sign in with your credentials.",
   "Tu sesión anterior expiró. Ingresa de nuevo para continuar.": "Your previous session expired. Sign in again to continue.",
   "No se pudo identificar un portal válido para esta cuenta. Ingresa de nuevo o contacta a soporte.": "We couldn't identify a valid portal for this account. Sign in again or contact support.",
-  "Tu sesión se cerró después de 15 minutos sin actividad.": "You were signed out after 15 minutes of inactivity.",
+  "Tu sesión se cerró después de 30 minutos sin actividad.": "You were signed out after 30 minutes of inactivity.",
   "Tu sesión expiró. Ingresa de nuevo para continuar.": "Your session expired. Sign in again to continue.",
   "La sesión guardada está incompleta. Ingresa de nuevo para continuar.": "Your saved session is incomplete. Sign in again to continue.",
   "Tu sesión guardada ya no es válida. Ingresa de nuevo para continuar.": "Your saved session is no longer valid. Sign in again to continue.",
