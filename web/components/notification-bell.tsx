@@ -107,26 +107,33 @@ export function NotificationBell({ userId, accent = "blue", portal }: Props) {
   const [open, setOpen] = useState(false);
   const [popoverPosition, setPopoverPosition] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [items, setItems] = useState<NotificationItem[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [notificationError, setNotificationError] = useState<string | null>(null);
   // Aviso emergente lateral (toast) que salta cuando llega una notificación nueva.
   const [toast, setToast] = useState<NotificationItem | null>(null);
   const lastSeenIdRef = useRef<number | null>(null);
   const loadingRef = useRef(false);
 
-  const loadNotifications = async () => {
+  const loadNotifications = async (beforeId?: number) => {
     if (!userId || !API_URL || loadingRef.current || document.visibilityState === "hidden") return;
 
     loadingRef.current = true;
-    setLoading(true);
+    if (beforeId) setLoadingMore(true);
+    else setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/api/comunicacion/notificaciones`, {
+      const cursor = beforeId ? `?before_id=${encodeURIComponent(beforeId)}` : "";
+      const res = await fetch(`${API_URL}/api/comunicacion/notificaciones${cursor}`, {
         headers: getAuthHeaders(),
       });
       if (!res.ok) {
         if (res.status === 401) {
           setUnreadCount(0);
           setItems([]);
+          setHasMore(false);
+          setNotificationError(null);
           return;
         }
         throw new Error(`El servidor respondió HTTP ${res.status}`);
@@ -140,7 +147,13 @@ export function NotificationBell({ userId, accent = "blue", portal }: Props) {
       const data = await res.json();
       const notifications: NotificationItem[] = Array.isArray(data.notifications) ? data.notifications : [];
       setUnreadCount(Number(data.unread_count || 0));
-      setItems(notifications);
+      setItems((current) => {
+        const merged = new Map(current.map((item) => [item.id, item]));
+        for (const notification of notifications) merged.set(notification.id, notification);
+        return Array.from(merged.values()).sort((a, b) => b.id - a.id);
+      });
+      setHasMore(Boolean(data.has_more));
+      setNotificationError(null);
 
       const maxId = notifications.reduce((m, n) => Math.max(m, Number(n.id) || 0), 0);
       if (lastSeenIdRef.current === null) {
@@ -154,10 +167,18 @@ export function NotificationBell({ userId, accent = "blue", portal }: Props) {
       }
     } catch (error) {
       console.warn("No se pudieron cargar las notificaciones:", error);
+      setNotificationError("No se pudieron actualizar las notificaciones. Intenta de nuevo.");
     } finally {
       loadingRef.current = false;
-      setLoading(false);
+      if (beforeId) setLoadingMore(false);
+      else setLoading(false);
     }
+  };
+
+  const loadMoreNotifications = () => {
+    const oldestNotification = items[items.length - 1];
+    if (!oldestNotification || !hasMore || loadingRef.current) return;
+    loadNotifications(oldestNotification.id);
   };
 
   const markAllAsRead = async () => {
@@ -169,12 +190,14 @@ export function NotificationBell({ userId, accent = "blue", portal }: Props) {
         headers: getAuthHeaders(),
       });
 
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(`El servidor respondió HTTP ${res.status}`);
 
       setUnreadCount(0);
       setItems((prev) => prev.map((item) => ({ ...item, leido: true })));
-    } catch {
-      // Silencioso para no romper UX
+      setNotificationError(null);
+    } catch (error) {
+      console.warn("No se pudieron marcar las notificaciones como leídas:", error);
+      setNotificationError("No se pudieron marcar las notificaciones como leídas.");
     }
   };
 
@@ -217,10 +240,19 @@ export function NotificationBell({ userId, accent = "blue", portal }: Props) {
     if (!item.leido && userId) {
       setItems((prev) => prev.map((n) => (n.id === item.id ? { ...n, leido: true } : n)));
       setUnreadCount((c) => Math.max(0, c - 1));
-      fetch(`${API_URL}/api/comunicacion/notificaciones/${item.id}/leida`, {
-        method: "PATCH",
-        headers: getAuthHeaders(),
-      }).catch(() => { /* silencio */ });
+      try {
+        const res = await fetch(`${API_URL}/api/comunicacion/notificaciones/${item.id}/leida`, {
+          method: "PATCH",
+          headers: getAuthHeaders(),
+        });
+        if (!res.ok) throw new Error(`El servidor respondió HTTP ${res.status}`);
+        setNotificationError(null);
+      } catch (error) {
+        console.warn("No se pudo marcar la notificación como leída:", error);
+        setItems((prev) => prev.map((notification) => notification.id === item.id ? item : notification));
+        setUnreadCount((count) => count + 1);
+        setNotificationError("No se pudo marcar la notificación como leída.");
+      }
     }
 
     const path = resolveLinkPath(portal, item.link_type, item.link_id);
@@ -323,6 +355,20 @@ export function NotificationBell({ userId, accent = "blue", portal }: Props) {
             </button>
           </div>
 
+          {notificationError && (
+            <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800" role="status">
+              <span>{notificationError}</span>
+              <button
+                type="button"
+                onClick={() => loadNotifications()}
+                className="shrink-0 font-semibold underline"
+                disabled={loading}
+              >
+                Reintentar
+              </button>
+            </div>
+          )}
+
           <div className="overflow-y-auto space-y-2 pr-1" style={{ maxHeight: Math.max(80, popoverPosition.maxHeight - 72) }}>
             {loading && items.length === 0 ? (
               <p className="text-xs text-slate-500">Cargando notificaciones...</p>
@@ -352,6 +398,16 @@ export function NotificationBell({ userId, accent = "blue", portal }: Props) {
                   </p>
                 </button>
               ))
+            )}
+            {hasMore && (
+              <button
+                type="button"
+                onClick={loadMoreNotifications}
+                disabled={loadingMore || loading}
+                className="w-full rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+              >
+                {loadingMore ? "Cargando..." : "Cargar más"}
+              </button>
             )}
           </div>
         </div>

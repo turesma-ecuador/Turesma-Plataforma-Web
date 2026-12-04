@@ -216,7 +216,7 @@ test("la lectura contextual filtra por hilo y devuelve el autor del mensaje", as
 test("las notificaciones excluyen mensajes y solo cuentan notificaciones del sistema", async () => {
   setup();
   const res = response();
-  await listNotificaciones({ user: { id: 99 } }, res);
+  await listNotificaciones({ user: { id: 99 }, query: {} }, res);
 
   assert.equal(res.statusCode, 200);
   const notificationQueries = queries.filter(({ query }) => query.startsWith("with unread as"));
@@ -225,6 +225,54 @@ test("las notificaciones excluyen mensajes y solo cuentan notificaciones del sis
   assert.equal(res.body.unread_count, 2);
   assert.equal(res.body.notifications.length, 1);
   assert.equal(res.body.notifications[0].id, 21);
+  assert.equal(res.body.has_more, false);
+});
+
+test("las notificaciones permiten paginar sin ocultar las que superan la primera página", async () => {
+  setup();
+  pool.query = async (sql, params = []) => {
+    const query = normalize(sql);
+    queries.push({ query, params });
+    return {
+      rows: Array.from({ length: 21 }, (_, index) => ({
+        id: 100 - index,
+        sender_user_id: 1,
+        recipient_user_id: 99,
+        mensaje: `Notificación ${index + 1}`,
+        leido: false,
+        unread_count: 21,
+      })),
+      rowCount: 21,
+    };
+  };
+  const res = response();
+  await listNotificaciones({ user: { id: 99 }, query: {} }, res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.notifications.length, 20);
+  assert.equal(res.body.has_more, true);
+  assert.equal(res.body.notifications[0].id, 100);
+  assert.match(queries[0].query, /m\.id < \$2/);
+  assert.match(queries[0].query, /order by m\.id desc/);
+  assert.deepEqual(queries[0].params, [99, null]);
+});
+
+test("el cursor de notificaciones solicita únicamente elementos anteriores", async () => {
+  setup();
+  const res = response();
+  await listNotificaciones({ user: { id: 99 }, query: { before_id: "50" } }, res);
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(queries[0].params, [99, 50]);
+});
+
+test("un cursor de notificaciones inválido se rechaza", async () => {
+  setup();
+  const res = response();
+  await listNotificaciones({ user: { id: 99 }, query: { before_id: "0" } }, res);
+
+  assert.equal(res.statusCode, 400);
+  assert.equal(queries.length, 0);
 });
 
 test("marcar todas como leídas no cambia el estado de mensajes", async () => {

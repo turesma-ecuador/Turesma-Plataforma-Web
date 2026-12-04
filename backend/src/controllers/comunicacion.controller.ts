@@ -381,6 +381,12 @@ const listNotificaciones = async (req, res) => {
     return res.status(401).json({ error: "Sesión inválida" });
   }
 
+  const rawBeforeId = req.query.before_id;
+  const beforeId = rawBeforeId === undefined ? null : parsePositiveInt(rawBeforeId);
+  if (rawBeforeId !== undefined && !beforeId) {
+    return res.status(400).json({ error: "El cursor de notificaciones no es válido" });
+  }
+
   try {
     const result = await pool.query(
       `WITH unread AS (
@@ -408,22 +414,26 @@ const listNotificaciones = async (req, res) => {
          INNER JOIN usuarios u ON u.id = m.sender_user_id
          WHERE m.recipient_user_id = $1
            AND m.tipo_registro = 'notificacion'
-         ORDER BY m.creado_en DESC, m.id DESC
-         LIMIT 20
+           AND ($2::int IS NULL OR m.id < $2)
+         ORDER BY m.id DESC
+         LIMIT 21
        )
        SELECT recent.*, unread.unread_count
        FROM unread
        LEFT JOIN recent ON true
-       ORDER BY recent.creado_en DESC NULLS LAST, recent.id DESC NULLS LAST`,
-      [userId]
+       ORDER BY recent.id DESC NULLS LAST`,
+      [userId, beforeId]
     );
-    const notifications = result.rows
-      .filter((row) => row.id !== null)
+    const notificationRows = result.rows.filter((row) => row.id !== null);
+    const hasMore = notificationRows.length > 20;
+    const notifications = notificationRows
+      .slice(0, 20)
       .map(({ unread_count: _unreadCount, ...notification }) => notification);
 
     return res.status(200).json({
       unread_count: Number(result.rows[0]?.unread_count || 0),
       notifications,
+      has_more: hasMore,
     });
   } catch (error) {
     console.error("Error listando notificaciones:", error);
