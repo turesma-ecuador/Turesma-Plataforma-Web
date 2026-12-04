@@ -382,41 +382,48 @@ const listNotificaciones = async (req, res) => {
   }
 
   try {
-    const unreadResult = await pool.query(
-      `SELECT COUNT(*)::int AS unread_count
-       FROM mensajes_comunicacion
-       WHERE recipient_user_id = $1
-         AND tipo_registro = 'notificacion'
-         AND COALESCE(leido, false) = false`,
+    const result = await pool.query(
+      `WITH unread AS (
+         SELECT COUNT(*)::int AS unread_count
+         FROM mensajes_comunicacion
+         WHERE recipient_user_id = $1
+           AND tipo_registro = 'notificacion'
+           AND COALESCE(leido, false) = false
+       ),
+       recent AS (
+         SELECT
+           m.id,
+           m.sender_user_id,
+           m.recipient_user_id,
+           m.mensaje,
+           m.reserva_id,
+           m.link_type,
+           m.link_id,
+           m.tipo_registro,
+           m.creado_en,
+           COALESCE(m.leido, false) AS leido,
+           u.nombre AS sender_nombre,
+           u.rol AS sender_rol
+         FROM mensajes_comunicacion m
+         INNER JOIN usuarios u ON u.id = m.sender_user_id
+         WHERE m.recipient_user_id = $1
+           AND m.tipo_registro = 'notificacion'
+         ORDER BY m.creado_en DESC, m.id DESC
+         LIMIT 20
+       )
+       SELECT recent.*, unread.unread_count
+       FROM unread
+       LEFT JOIN recent ON true
+       ORDER BY recent.creado_en DESC NULLS LAST, recent.id DESC NULLS LAST`,
       [userId]
     );
-
-    const notificationsResult = await pool.query(
-      `SELECT
-         m.id,
-         m.sender_user_id,
-         m.recipient_user_id,
-         m.mensaje,
-         m.reserva_id,
-         m.link_type,
-         m.link_id,
-         m.tipo_registro,
-         m.creado_en,
-         COALESCE(m.leido, false) AS leido,
-         u.nombre AS sender_nombre,
-         u.rol AS sender_rol
-       FROM mensajes_comunicacion m
-       INNER JOIN usuarios u ON u.id = m.sender_user_id
-       WHERE m.recipient_user_id = $1
-         AND m.tipo_registro = 'notificacion'
-       ORDER BY m.creado_en DESC, m.id DESC
-       LIMIT 20`,
-      [userId]
-    );
+    const notifications = result.rows
+      .filter((row) => row.id !== null)
+      .map(({ unread_count: _unreadCount, ...notification }) => notification);
 
     return res.status(200).json({
-      unread_count: unreadResult.rows[0]?.unread_count || 0,
-      notifications: notificationsResult.rows,
+      unread_count: Number(result.rows[0]?.unread_count || 0),
+      notifications,
     });
   } catch (error) {
     console.error("Error listando notificaciones:", error);

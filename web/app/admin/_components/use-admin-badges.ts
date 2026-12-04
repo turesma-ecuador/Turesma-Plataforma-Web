@@ -34,7 +34,7 @@ export const useAdminBadges = (enabled: boolean) => {
     };
 
     load();
-    const interval = setInterval(load, 15000);
+    const interval = setInterval(load, 60000);
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") load();
     };

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { clearStoredUser, getStoredToken, LAST_ACTIVITY_KEY, TOKEN_KEY } from "../lib/session";
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
-const HEARTBEAT_INTERVAL_MS = 10 * 1000;
+const HEARTBEAT_INTERVAL_MS = 60 * 1000;
 const LOCAL_ACTIVITY_INTERVAL_MS = 1000;
 const POINTER_MOVE_INTERVAL_MS = 5000;
 

@@ -45,6 +45,26 @@ const setup = () => {
   pool.query = async (sql, params = []) => {
     const query = normalize(sql);
     queries.push({ query, params });
+    if (query.startsWith("with unread as")) {
+      return {
+        rows: [{
+          id: 21,
+          sender_user_id: 1,
+          recipient_user_id: 99,
+          mensaje: "Pago aprobado",
+          reserva_id: 7,
+          link_type: "reserva",
+          link_id: 7,
+          tipo_registro: "notificacion",
+          creado_en: "2026-12-04T10:00:00.000Z",
+          leido: false,
+          sender_nombre: "Administración",
+          sender_rol: "admin",
+          unread_count: 2,
+        }],
+        rowCount: 1,
+      };
+    }
     if (query.includes("from requerimientos_personalizados where id = $1")) {
       return { rows: [{ usuario_id: 99 }], rowCount: 1 };
     }
@@ -199,9 +219,12 @@ test("las notificaciones excluyen mensajes y solo cuentan notificaciones del sis
   await listNotificaciones({ user: { id: 99 } }, res);
 
   assert.equal(res.statusCode, 200);
-  const notificationQueries = queries.filter(({ query }) => query.includes("tipo_registro"));
-  assert.equal(notificationQueries.length, 2);
-  assert.ok(notificationQueries.every(({ query }) => query.includes("tipo_registro = 'notificacion'")));
+  const notificationQueries = queries.filter(({ query }) => query.startsWith("with unread as"));
+  assert.equal(notificationQueries.length, 1);
+  assert.match(notificationQueries[0].query, /m\.tipo_registro = 'notificacion'/);
+  assert.equal(res.body.unread_count, 2);
+  assert.equal(res.body.notifications.length, 1);
+  assert.equal(res.body.notifications[0].id, 21);
 });
 
 test("marcar todas como leídas no cambia el estado de mensajes", async () => {

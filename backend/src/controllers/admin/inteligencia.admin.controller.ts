@@ -414,9 +414,16 @@ const getAlertasInteligentes = async (_req, res) => {
 // lo sondea con frecuencia en todas las pantallas del panel.
 const getBadgesSidebar = async (req, res) => {
   try {
-    const [cotizaciones, pagos, verificaciones, matriculas] = await Promise.all([
-      safeCount(
-        `SELECT
+    const result = await pool.query(
+      `WITH veh AS (
+         SELECT
+           v.fecha_matricula,
+           (SELECT mc.mes FROM matricula_calendario mc
+            WHERE mc.digito = RIGHT(regexp_replace(v.placa, '[^0-9]', '', 'g'), 1)::int) AS mes
+         FROM vehiculos v
+         WHERE v.placa IS NOT NULL AND v.placa ~ '[0-9]'
+       )
+       SELECT
            (SELECT COUNT(*) FROM cotizaciones
             WHERE turno = 'admin'
               AND estado NOT IN ('aprobada', 'rechazada')
@@ -425,34 +432,23 @@ const getBadgesSidebar = async (req, res) => {
            (SELECT COUNT(*) FROM requerimientos_personalizados
             WHERE estado IN ('pendiente', 'en_revision', 'respondido')
               AND (responsable_admin_id IS NULL OR responsable_admin_id = $1))
-           AS total`,
-        [req.user?.id]
-      ),
-      safeCount(`SELECT COUNT(*) AS total FROM pagos_reserva WHERE estado = 'pendiente'`),
-      safeCount(`SELECT COUNT(*) AS total FROM usuarios WHERE LOWER(rol) = 'cliente' AND estado_verificacion = 'pendiente'`),
-      // Vehículos que necesitan matricularse pronto (≤30 días antes de su mes),
-      // están en su mes, o ya se pasaron y no se han matriculado este año.
-      safeCount(`
-        WITH veh AS (
-          SELECT
-            v.fecha_matricula,
-            (SELECT mc.mes FROM matricula_calendario mc
-             WHERE mc.digito = RIGHT(regexp_replace(v.placa, '[^0-9]', '', 'g'), 1)::int) AS mes
-          FROM vehiculos v
-          WHERE v.placa IS NOT NULL AND v.placa ~ '[0-9]'
-        )
-        SELECT COUNT(*) AS total FROM veh
-        WHERE mes IS NOT NULL
-          AND (fecha_matricula IS NULL OR EXTRACT(YEAR FROM fecha_matricula) < EXTRACT(YEAR FROM CURRENT_DATE))
-          AND (make_date(EXTRACT(YEAR FROM CURRENT_DATE)::int, mes, 1) - CURRENT_DATE) <= 30
-      `),
-    ]);
+           AS cotizaciones,
+           (SELECT COUNT(*) FROM pagos_reserva WHERE estado = 'pendiente') AS pagos,
+           (SELECT COUNT(*) FROM usuarios WHERE LOWER(rol) = 'cliente' AND estado_verificacion = 'pendiente') AS verificaciones,
+           (SELECT COUNT(*) FROM veh
+            WHERE mes IS NOT NULL
+              AND (fecha_matricula IS NULL OR EXTRACT(YEAR FROM fecha_matricula) < EXTRACT(YEAR FROM CURRENT_DATE))
+              AND (make_date(EXTRACT(YEAR FROM CURRENT_DATE)::int, mes, 1) - CURRENT_DATE) <= 30) AS matriculas`,
+      [req.user?.id]
+    );
+    const counts = result.rows[0];
+    if (!counts) throw new Error("La consulta de badges no devolvió resultados");
 
     return res.status(200).json({
-      "/admin/cotizaciones": cotizaciones,
-      "/admin/pagos": pagos,
-      "/admin/verificaciones": verificaciones,
-      "/admin/cumplimiento": matriculas,
+      "/admin/cotizaciones": Number(counts.cotizaciones || 0),
+      "/admin/pagos": Number(counts.pagos || 0),
+      "/admin/verificaciones": Number(counts.verificaciones || 0),
+      "/admin/cumplimiento": Number(counts.matriculas || 0),
     });
   } catch (error) {
     console.error("Error obteniendo badges de sidebar:", error);
