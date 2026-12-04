@@ -332,10 +332,10 @@ export default function ClienteRequerimientoPersonalizadoPage() {
               {field === "pasajeros_por_vehiculo" && (
                 <div id={`custom-capacity-help-${index}`} className="space-y-1 text-[11px] leading-relaxed text-slate-500">
                   {selectedCategory
-                    ? <p>En la flota hay unidades de esta categoría con capacidad de {selectedCategory.minCapacity === selectedCategory.maxCapacity
+                    ? <p>Indica cuántos pasajeros necesitas en cada unidad. En la flota hay vehículos de esta categoría con capacidad de {selectedCategory.minCapacity === selectedCategory.maxCapacity
                       ? `${selectedCategory.maxCapacity}`
                       : `${selectedCategory.minCapacity}–${selectedCategory.maxCapacity}`} pasajeros por vehículo. La disponibilidad se confirma en la propuesta.</p>
-                    : <p>Elige un tipo para comprobar su capacidad. Si no tienes preferencia, administración puede recomendarlo.</p>}
+                    : <p>Indica cuántos pasajeros necesitas por unidad. El tipo de vehículo es opcional; si no tienes preferencia, administración puede recomendarlo.</p>}
                   {exceedsCategoryCapacity && <p role="alert" className="font-semibold text-red-700">
                     Este tipo admite hasta {selectedCategory?.maxCapacity} pasajeros por vehículo. Ajusta la cantidad o selecciona otro tipo.
                   </p>}
