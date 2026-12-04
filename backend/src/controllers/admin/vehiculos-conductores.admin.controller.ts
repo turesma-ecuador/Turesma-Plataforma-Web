@@ -3,6 +3,7 @@ export {};
 const pool = require("../../config/db");
 const bcrypt = require("bcrypt");
 const { anonymizeUser } = require("../../config/anonymizeUser");
+const { enviarCorreoBienvenidaConductor } = require("../../config/usuarioMailer");
 
 const parsePositiveInt = (value) => {
   const parsed = Number(value);
@@ -413,8 +414,9 @@ const verVehiculosDisponibles = async (req, res) => {
   }
 };
 
-const listarConductores = async (_req, res) => {
+const listarConductores = async (req, res) => {
   try {
+    const soloActivos = req.query.solo_activos === "true";
     const result = await pool.query(
       `SELECT
          u.id,
@@ -437,7 +439,9 @@ const listarConductores = async (_req, res) => {
        LEFT JOIN conductores c
          ON c.usuario_id = u.id
        WHERE LOWER(u.rol) = 'vehiculo'
-       ORDER BY u.id DESC`
+         AND ($1::boolean = false OR (u.activo = true AND COALESCE(c.estado, '') <> 'inactivo'))
+       ORDER BY u.id DESC`,
+      [soloActivos]
     );
 
     return res.status(200).json(result.rows);
@@ -527,6 +531,12 @@ const registrarConductor = async (req, res) => {
         horas_conduccion ?? 0,
       ]
     );
+
+    try {
+      await enviarCorreoBienvenidaConductor({ email: result.rows[0].email, nombre: result.rows[0].nombre });
+    } catch (emailError) {
+      console.error("No se pudo enviar el correo de bienvenida al conductor:", emailError);
+    }
 
     return res.status(201).json({
       message: "Conductor registrado correctamente",

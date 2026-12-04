@@ -130,7 +130,7 @@ export default function AdminVehiculosPage() {
       const headers = getAuthHeaders();
       const [vRes, cRes] = await Promise.all([
         fetch(`${API_URL}/api/admin/vehiculos`, { headers }),
-        fetch(`${API_URL}/api/admin/conductores`, { headers }),
+        fetch(`${API_URL}/api/admin/conductores?solo_activos=true`, { headers }),
       ]);
       const [vehiclesData, driversData] = await Promise.all([vRes.json(), cRes.json()]);
       if (!vRes.ok || !cRes.ok) throw new Error(vehiclesData.error || driversData.error || "No se pudieron cargar los vehículos y conductores");

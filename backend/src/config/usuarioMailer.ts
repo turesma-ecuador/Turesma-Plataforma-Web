@@ -27,6 +27,30 @@ const enviarCorreoBienvenida = async ({ email, nombre }: { email?: string | null
   });
 };
 
+const enviarCorreoBienvenidaConductor = async ({ email, nombre }: { email?: string | null; nombre?: string | null }) => {
+  if (!email) return;
+  const webUrl = String(process.env.WEB_URL || "http://localhost:3000").trim().replace(/\/+$/, "");
+  const html = renderBrandedEmail({
+    preheader: "Tu cuenta de conductor en Turesma ya está lista.",
+    eyebrow: "BIENVENIDO AL EQUIPO",
+    title: "¡Bienvenido a Turesma!",
+    bodyHtml: `
+      <p style="margin:0 0 12px">Hola <strong>${escapeHtml(nombre || "conductor")}</strong>, el equipo de Turesma creó tu cuenta de conductor.</p>
+      <p style="margin:0 0 12px">Ya puedes ingresar al portal con tu correo electrónico y la contraseña que te proporcionó el administrador. Por seguridad, no compartas tu contraseña.</p>
+      <p style="margin:0">¡Te damos la bienvenida al equipo!</p>`,
+    actionLabel: "Ingresar al portal",
+    actionUrl: `${webUrl}/login`,
+    contactEmail: CONTACTO_EMAIL,
+  });
+  await enviarCorreo({
+    to: email,
+    subject: "Bienvenido al equipo de conductores de Turesma",
+    html,
+    text: `Hola ${nombre || "conductor"}, el equipo de Turesma creó tu cuenta de conductor. Ingresa al portal en ${webUrl}/login con tu correo y la contraseña que te proporcionó el administrador. Por seguridad, no compartas tu contraseña.\n\n— Este mensaje se envió de forma automática. Para más información comunícate al correo turesmasa@hotmail.com.`,
+    attachments: [getBrandedEmailLogoAttachment()],
+  });
+};
+
 // Correo cuando el admin aprueba la verificación de identidad del cliente. Best-effort.
 const enviarCorreoVerificacionAprobada = async ({ email, nombre }: { email?: string | null; nombre?: string | null }) => {
   if (!email) return;
@@ -49,4 +73,4 @@ const enviarCorreoVerificacionAprobada = async ({ email, nombre }: { email?: str
   });
 };
 
-module.exports = { enviarCorreoBienvenida, enviarCorreoVerificacionAprobada };
+module.exports = { enviarCorreoBienvenida, enviarCorreoBienvenidaConductor, enviarCorreoVerificacionAprobada };

@@ -112,7 +112,7 @@ export default function AdminClientesPage() {
       // Para cada cliente, intentamos obtener sus reservas
       const clientesConStats = await Promise.all(
         raw
-          .filter((u) => u.rol === "cliente")
+          .filter((u) => u.rol === "cliente" && u.activo === true)
           .map(async (u) => {
             try {
               const rRes = await fetch(`${API}/api/admin/reservas?usuario_id=${u.id}`, { headers: getAuthHeaders() });
