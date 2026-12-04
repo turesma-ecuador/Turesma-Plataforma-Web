@@ -2,7 +2,7 @@
 
 
 import { API_BASE_URL } from "@/lib/api-url";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, Fragment, useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, CheckCircle2, CreditCard, Download, FileText, Loader2, Plus, Send, Trash2 } from "lucide-react";
 import { getAuthHeaders, handleUnauthorized } from "../../../lib/session";
 import { useClienteGuard } from "../../../lib/use-cliente-guard";
@@ -268,10 +268,15 @@ export default function ClienteRequerimientoPersonalizadoPage() {
           const passengerCount = Number(group.pasajeros_por_vehiculo);
           const vehicleCount = Number(group.cantidad_vehiculos);
           const exceedsCategoryCapacity = Boolean(selectedCategory && passengerCount > selectedCategory.maxCapacity);
-          return <section id={`service-group-${index}`} key={index} className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-          <div className="flex items-center justify-between"><h2 className="text-xs font-black uppercase tracking-widest text-slate-700">Grupo {index + 1}</h2>
-            {groups.length > 1 && <button type="button" onClick={() => setGroups(current => current.filter((_, i) => i !== index))} className="inline-flex items-center gap-1 text-[10px] font-black uppercase text-red-600"><Trash2 size={13} /> Quitar</button>}</div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          return <section id={`service-group-${index}`} key={index} className="space-y-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-black uppercase tracking-widest text-slate-800">Grupo {index + 1}</h2>
+              <p className="mt-1 text-xs text-slate-500">Define los vehículos, el horario y el recorrido de este servicio.</p>
+            </div>
+            {groups.length > 1 && <button type="button" onClick={() => setGroups(current => current.filter((_, i) => i !== index))} className="inline-flex shrink-0 items-center gap-1 text-[10px] font-black uppercase text-red-600"><Trash2 size={13} /> Quitar</button>}
+          </div>
+          <div className="grid min-w-0 gap-x-4 gap-y-3 sm:grid-cols-2 xl:grid-cols-6">
             {([
               ["cantidad_vehiculos", "Cantidad de vehículos", "number", "1"],
               ["tipo_vehiculo", "Tipo de vehículo", "select", ""],
@@ -281,13 +286,22 @@ export default function ClienteRequerimientoPersonalizadoPage() {
               ["hora_salida", "Hora de salida", "time", ""],
               ["origen", "Origen", "text", "Ciudad o dirección"],
               ["destino", "Destino final", "text", "Destino final del grupo"],
-            ] as const).map(([field, label, type, placeholder]) => {
+            ] as const).map(([field, label, type, placeholder], fieldIndex) => {
+              const sectionTitle = fieldIndex === 0
+                ? "1. Vehículos y capacidad"
+                : fieldIndex === 3
+                  ? "2. Fecha y horario"
+                  : fieldIndex === 6
+                    ? "3. Recorrido"
+                    : "";
               const isRequired = ["cantidad_vehiculos", "pasajeros_por_vehiculo", "fecha_servicio", "origen", "destino"].includes(field)
                 || field === "fecha_fin" && hasStay;
               const visibleLabel = field === "fecha_fin"
                 ? hasStay ? "Fecha final del servicio (incluye estadías)" : "Fecha final del servicio (opcional)"
                 : label;
-              return <div key={field} className="space-y-1.5 sm:col-span-1">
+              return <Fragment key={field}>
+              {sectionTitle && <div className="col-span-full border-b border-slate-200 pb-2 pt-1 text-xs font-black uppercase tracking-wider text-slate-700">{sectionTitle}</div>}
+              <div className={`min-w-0 space-y-1.5 ${fieldIndex >= 6 ? "sm:col-span-2 xl:col-span-3" : "sm:col-span-1 xl:col-span-2"}`}>
               <label htmlFor={`custom-${field}-${index}`} className="text-[11px] font-black uppercase tracking-wide text-slate-600">{visibleLabel}{isRequired ? " *" : ""}</label>
               {field === "tipo_vehiculo" ? (
                 <select id={`custom-${field}-${index}`} value={group.tipo_vehiculo}
@@ -329,7 +343,7 @@ export default function ClienteRequerimientoPersonalizadoPage() {
                     && <p className="font-semibold text-slate-700">Capacidad solicitada para el grupo: {passengerCount * vehicleCount} pasajeros en {vehicleCount} vehículo{vehicleCount === 1 ? "" : "s"}.</p>}
                 </div>
               )}
-            </div>})}
+              </div></Fragment>})}
           </div>
           <div className="space-y-3 rounded-xl border border-blue-100 bg-blue-50/60 p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
