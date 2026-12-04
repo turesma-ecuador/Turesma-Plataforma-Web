@@ -7,7 +7,6 @@ import { ArrowDown, ArrowUp, CheckCircle2, CreditCard, Download, FileText, Loade
 import { getAuthHeaders, handleUnauthorized } from "../../../lib/session";
 import { useClienteGuard } from "../../../lib/use-cliente-guard";
 import { WhatsAppButton } from "../../../components/whatsapp-button";
-import { TURESMA_WHATSAPP_NUMBER } from "../../../lib/company-contact";
 
 const API = API_BASE_URL;
 const INPUT = "w-full rounded-2xl border-2 border-slate-100 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700 outline-none transition-all focus:border-[#E31E24] focus:bg-white placeholder:text-slate-300";
@@ -449,12 +448,17 @@ export default function ClienteRequerimientoPersonalizadoPage() {
             </div>
             {request.responsable_admin_nombre && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
               <p className="text-xs font-semibold text-emerald-900">Tu contacto de Turesma: <strong>{request.responsable_admin_nombre}</strong></p>
-              <WhatsAppButton
-                telefono={request.responsable_admin_whatsapp || TURESMA_WHATSAPP_NUMBER}
-                variant="full"
-                title="Contactar a Turesma por tu requerimiento"
-                mensaje={`Hola Turesma, necesito ayuda con mi requerimiento #${request.id}. Mi administrador responsable es ${request.responsable_admin_nombre}.`}
-              />
+              {request.responsable_admin_whatsapp ? (
+                <WhatsAppButton
+                  telefono={request.responsable_admin_whatsapp}
+                  variant="full"
+                  label="Contactar responsable"
+                  title={`WhatsApp de ${request.responsable_admin_nombre}`}
+                  mensaje={`Hola ${request.responsable_admin_nombre}, necesito ayuda con mi requerimiento #${request.id}.`}
+                />
+              ) : (
+                <p className="text-xs text-amber-800">El WhatsApp laboral de este responsable no está configurado.</p>
+              )}
             </div>}
             {!hasProposal && groups.map((group, index) => <div key={index} className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
               <p className="font-black">Grupo {index + 1} · {group.cantidad_vehiculos} vehículo(s){group.tipo_vehiculo ? ` · ${group.tipo_vehiculo}` : ""}</p>

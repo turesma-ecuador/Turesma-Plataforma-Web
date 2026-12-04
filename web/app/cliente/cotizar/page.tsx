@@ -21,7 +21,6 @@ import { ClientGuidedTour } from "../_components/client-guided-tour";
 import { ItineraryMapPicker } from "../../../components/itinerary-map-picker";
 import type { ItineraryDestination } from "../../../components/itinerary-map-picker";
 import { WhatsAppButton } from "../../../components/whatsapp-button";
-import { TURESMA_WHATSAPP_NUMBER } from "../../../lib/company-contact";
 
 const API = API_BASE_URL;
 
@@ -1530,12 +1529,17 @@ export default function ClienteCotizarPage() {
                           <p className="text-xs font-semibold text-emerald-900">
                             Tu contacto de Turesma: <strong>{cot.responsable_admin_nombre}</strong>
                           </p>
-                          <WhatsAppButton
-                            telefono={cot.responsable_admin_whatsapp || TURESMA_WHATSAPP_NUMBER}
-                            variant="full"
-                            title="Contactar a Turesma por tu cotización"
-                            mensaje={`Hola Turesma, necesito ayuda con mi cotización #${cot.id}. Mi administrador responsable es ${cot.responsable_admin_nombre}.`}
-                          />
+                          {cot.responsable_admin_whatsapp ? (
+                            <WhatsAppButton
+                              telefono={cot.responsable_admin_whatsapp}
+                              variant="full"
+                              label="Contactar responsable"
+                              title={`WhatsApp de ${cot.responsable_admin_nombre}`}
+                              mensaje={`Hola ${cot.responsable_admin_nombre}, necesito ayuda con mi cotización #${cot.id}.`}
+                            />
+                          ) : (
+                            <p className="text-xs text-amber-800">El WhatsApp laboral de este responsable no está configurado.</p>
+                          )}
                         </div>
                       )}
                       {esperaRespuestaCliente && (

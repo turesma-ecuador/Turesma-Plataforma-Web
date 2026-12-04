@@ -14,7 +14,6 @@ import { getAuthHeaders, getStoredToken, handleUnauthorized } from "../../../lib
 import { useClienteGuard } from "../../../lib/use-cliente-guard";
 import { useAutoRefresh } from "../../../lib/use-auto-refresh";
 import { WhatsAppButton } from "../../../components/whatsapp-button";
-import { TURESMA_WHATSAPP_NUMBER } from "../../../lib/company-contact";
 import { descargarArchivo } from "../../../lib/download";
 import { formatLocalizedDate, LocalizedContent, useLocale } from "../../../lib/i18n";
 
@@ -734,15 +733,17 @@ export default function ClienteHistorialPage() {
                           <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Administrador responsable</p>
                           <p data-no-translate className="mt-1 break-words text-xs font-bold text-emerald-950">{r.responsable_admin_nombre}</p>
                         </div>
-                        <WhatsAppButton
-                          telefono={r.responsable_admin_whatsapp || TURESMA_WHATSAPP_NUMBER}
-                          variant="full"
-                          label={r.responsable_admin_whatsapp ? "Contactar administrador" : "Contactar a Turesma"}
-                          title={r.responsable_admin_whatsapp ? `WhatsApp del administrador ${r.responsable_admin_nombre}` : "WhatsApp empresarial de Turesma"}
-                          mensaje={r.responsable_admin_whatsapp
-                            ? `Hola ${r.responsable_admin_nombre}, necesito ayuda con mi reserva #${r.id}.`
-                            : `Hola Turesma, necesito ayuda con mi reserva #${r.id}. Mi administrador responsable es ${r.responsable_admin_nombre}.`}
-                        />
+                        {r.responsable_admin_whatsapp ? (
+                          <WhatsAppButton
+                            telefono={r.responsable_admin_whatsapp}
+                            variant="full"
+                            label="Contactar administrador"
+                            title={`WhatsApp del administrador ${r.responsable_admin_nombre}`}
+                            mensaje={`Hola ${r.responsable_admin_nombre}, necesito ayuda con mi reserva #${r.id}.`}
+                          />
+                        ) : (
+                          <p className="text-xs text-amber-800">El WhatsApp laboral de este administrador no está configurado.</p>
+                        )}
                       </div>
                     )}
                     {!r.operaciones?.length && r.conductor_telefono && (
