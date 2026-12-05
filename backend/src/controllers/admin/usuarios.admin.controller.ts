@@ -42,7 +42,6 @@ const crearUsuarioAdmin = async (req, res) => {
     capacidad_pasajeros,
     placa,
     telefono,
-    whatsapp_laboral,
     cedula,
     tipo_identificacion,
     imagen_url,
@@ -72,11 +71,8 @@ const crearUsuarioAdmin = async (req, res) => {
   let capacidadPasajerosValue = null;
   let placaValue = null;
   const telefonoValue = String(telefono).trim();
-  if (whatsapp_laboral !== undefined && whatsapp_laboral !== null && typeof whatsapp_laboral !== "string") {
-    return res.status(400).json({ error: "El WhatsApp laboral no es válido" });
-  }
   const whatsappLaboralValue = normalizedRole === "admin" || normalizedRole === "operativo"
-    ? (typeof whatsapp_laboral === "string" ? whatsapp_laboral.trim() || null : null)
+    ? telefonoValue
     : null;
   if (whatsappLaboralValue && (
     whatsappLaboralValue.length > 50
@@ -220,7 +216,7 @@ const editarUsuarioAdmin = async (req, res) => {
 
   try {
     const currentResult = await pool.query(
-      "SELECT id, nombre, email, rol, activo, password_hash, imagen_url, cedula, tipo_identificacion, whatsapp_laboral FROM usuarios WHERE id = $1 LIMIT 1",
+      "SELECT id, nombre, email, rol, activo, password_hash, imagen_url, cedula, tipo_identificacion, telefono, whatsapp_laboral FROM usuarios WHERE id = $1 LIMIT 1",
       [userId]
     );
 
@@ -240,23 +236,10 @@ const editarUsuarioAdmin = async (req, res) => {
     const nombre = req.body.nombre || current.nombre;
     const email = current.email;
     const telefono = req.body.telefono !== undefined ? (String(req.body.telefono).trim() || null) : undefined;
-    const whatsappLaboral = req.body.whatsapp_laboral !== undefined
-      ? (typeof req.body.whatsapp_laboral === "string" ? req.body.whatsapp_laboral.trim() || null : null)
+    const isStaff = current.rol === "admin" || current.rol === "operativo";
+    const whatsappLaboral = isStaff
+      ? (telefono || current.telefono || null)
       : undefined;
-    if (req.body.whatsapp_laboral !== undefined
-      && req.body.whatsapp_laboral !== null
-      && typeof req.body.whatsapp_laboral !== "string") {
-      return res.status(400).json({ error: "El WhatsApp laboral no es válido" });
-    }
-    if (whatsappLaboral !== undefined && current.rol !== "admin" && current.rol !== "operativo") {
-      return res.status(400).json({ error: "El WhatsApp laboral solo se configura para administradores y personal operativo" });
-    }
-    if (whatsappLaboral && (
-      whatsappLaboral.length > 50
-      || !/^[+\d\s().-]+$/.test(whatsappLaboral)
-    )) {
-      return res.status(400).json({ error: "Ingresa un número de WhatsApp laboral válido (máximo 50 caracteres)" });
-    }
     const cedula = req.body.cedula !== undefined ? String(req.body.cedula).trim() : undefined;
     const tipoIdentificacion = req.body.tipo_identificacion !== undefined
       ? String(req.body.tipo_identificacion).trim().toLowerCase()
@@ -288,7 +271,7 @@ const editarUsuarioAdmin = async (req, res) => {
            whatsapp_laboral = CASE WHEN $8::boolean THEN $9 ELSE whatsapp_laboral END
        WHERE id = $10
        RETURNING id, nombre, email, rol, telefono, whatsapp_laboral, cedula, tipo_identificacion, activo, imagen_url, creado_en`,
-      [nombre, email, passwordHash, imagenUrl, telefono === undefined ? null : telefono, cedula || null, tipoIdentificacion, whatsappLaboral !== undefined, whatsappLaboral ?? null, userId]
+      [nombre, email, passwordHash, imagenUrl, telefono === undefined ? null : telefono, cedula || null, tipoIdentificacion, isStaff, whatsappLaboral, userId]
     );
 
     return res.status(200).json({

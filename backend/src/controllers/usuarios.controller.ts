@@ -393,7 +393,7 @@ const listarMisReservas = async (req: any, res: any) => {
          responsable.nombre AS responsable_admin_nombre,
          CASE
            WHEN responsable.activo = true AND responsable.rol IN ('admin', 'operativo')
-           THEN responsable.whatsapp_laboral
+           THEN COALESCE(NULLIF(responsable.telefono, ''), responsable.whatsapp_laboral)
            ELSE NULL
          END AS responsable_admin_whatsapp,
          r.fecha_regreso,

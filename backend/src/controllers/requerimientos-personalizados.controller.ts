@@ -207,7 +207,7 @@ const listarMisRequerimientos = async (req: any, res: any) => {
               r.responsable_admin_id, responsable.nombre AS responsable_admin_nombre,
               CASE
                 WHEN responsable.activo = true AND responsable.rol IN ('admin', 'operativo')
-                THEN responsable.whatsapp_laboral
+                THEN COALESCE(NULLIF(responsable.telefono, ''), responsable.whatsapp_laboral)
                 ELSE NULL
               END AS responsable_admin_whatsapp,
               r.aceptado_en,

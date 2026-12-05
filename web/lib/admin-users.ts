@@ -7,7 +7,6 @@ export type AdminUserInput = {
   nombre: string;
   email: string;
   telefono?: string;
-  whatsapp_laboral?: string | null;
   cedula?: string;
   tipo_identificacion?: "cedula" | "pasaporte" | "ruc" | "exterior";
   imagen_url?: string | null;
