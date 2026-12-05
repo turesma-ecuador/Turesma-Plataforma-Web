@@ -1359,7 +1359,7 @@ export default function OperacionesPage() {
                       && subcontractState === "no_requerida"
                       && (!isMultiUnitSpecialOperation || hasAssignedResources(operation))
                       && <button onClick={() => openAssignment(operation)} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-red-700">{operation.vehiculo_id ? "Reasignar" : "Asignar"}</button>}
-                    {canEditSubcontracting && <button onClick={() => openSubcontracting(operation)} className="rounded-lg bg-amber-100 px-3 py-2 text-xs font-bold text-amber-800">{subcontractState === "no_requerida" ? "Subcontratar" : "Editar proveedor"}</button>}
+                    {canEditSubcontracting && <button onClick={() => openSubcontracting(operation)} className="hidden rounded-lg bg-amber-100 px-3 py-2 text-xs font-bold text-amber-800">{subcontractState === "no_requerida" ? "Subcontratar" : "Editar proveedor"}</button>}
                     {operation.estado === "cancelada" && <button onClick={() => void reopenOperation(operation)} disabled={saving} className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">Reabrir unidad</button>}
                   </div>
                 </article>
@@ -1928,7 +1928,7 @@ export default function OperacionesPage() {
                     </select>
                   </label>
                   <p className="text-xs leading-relaxed text-slate-600 sm:col-span-2">
-                    Administra empresas y vehículos en <a href="/admin/empresas-asociadas" className="font-bold text-[#E31E24] underline">Empresas asociadas</a>. Las asignaciones registradas comprueban capacidad y cruces de horario.
+                    La capacidad y los cruces de horario se comprueban con los vehículos externos registrados.
                   </p>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">

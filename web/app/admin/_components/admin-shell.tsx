@@ -34,7 +34,6 @@ import {
   Images,
   ImagePlus,
   Ticket,
-  Building2,
 } from "lucide-react";
 import { clearStoredUser } from "../../../lib/session";
 import { NotificationBell } from "../../../components/notification-bell";
@@ -79,7 +78,6 @@ const menuGroups: MenuGroup[] = [
       { href: "/admin/operaciones", label: "Despacho", icon: ClipboardList },
       { href: "/admin/ruta", label: "Seguimiento en vivo", icon: MapPin },
       { href: "/admin/calendario-flota", label: "Calendario de flota", icon: CalendarDays, adminOnly: true },
-      { href: "/admin/empresas-asociadas", label: "Empresas asociadas", icon: Building2, adminOnly: true },
       { href: "/admin/viajes", label: "Viajes publicados", icon: Ticket },
     ],
   },
