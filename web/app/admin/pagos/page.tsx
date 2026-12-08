@@ -65,14 +65,22 @@ export default function AdminPagosPage() {
   const [refundToComplete, setRefundToComplete] = useState<{ id: number; monto: number; reserva_id: number } | null>(null);
   const [completionReference, setCompletionReference] = useState("");
   const [focusedPaymentId, setFocusedPaymentId] = useState<number | null>(null);
+  const [focusedReservationId, setFocusedReservationId] = useState<number | null>(null);
   const [nextReservationId, setNextReservationId] = useState<number | null>(null);
   const [scrolledPaymentId, setScrolledPaymentId] = useState<number | null>(null);
   const [paymentLinkReady, setPaymentLinkReady] = useState(false);
 
   useEffect(() => {
-    const id = Number(new URLSearchParams(window.location.search).get("id"));
+    const params = new URLSearchParams(window.location.search);
+    const id = Number(params.get("id"));
     if (Number.isInteger(id) && id > 0) {
       setFocusedPaymentId(id);
+      setVistaPagos("todos");
+      setFiltro("todos");
+    }
+    const reservationId = Number(params.get("reserva_id"));
+    if (Number.isInteger(reservationId) && reservationId > 0) {
+      setFocusedReservationId(reservationId);
       setVistaPagos("todos");
       setFiltro("todos");
     }
@@ -248,7 +256,8 @@ export default function AdminPagosPage() {
     const matchesView = vistaPagos === "todos"
       || (vistaPagos === "por_atender" && requiereAtencion(pago))
       || (vistaPagos === "atendidos" && !requiereAtencion(pago));
-    return matchesView && (filtro === "todos" || pago.estado === filtro);
+    const matchesReservation = !focusedReservationId || pago.reserva_id === focusedReservationId;
+    return matchesView && matchesReservation && (filtro === "todos" || pago.estado === filtro);
   });
 
   if (checkingSession) return (
@@ -260,6 +269,14 @@ export default function AdminPagosPage() {
 
       {msg && <div className="p-4 bg-emerald-50 border-l-4 border-emerald-500 text-emerald-700 text-sm font-bold rounded-r-xl">{msg}</div>}
       {err && <div className="p-4 bg-red-50 border-l-4 border-red-500 text-red-700 text-sm font-bold rounded-r-xl">{err}</div>}
+      {focusedReservationId && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4">
+          <p className="text-sm font-bold text-blue-900">Mostrando pagos asociados a la reserva #{focusedReservationId}.</p>
+          <button type="button" onClick={() => router.push(`/admin/reservas?id=${focusedReservationId}`)} className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-black uppercase tracking-widest text-white hover:bg-blue-700">
+            Volver a reserva
+          </button>
+        </div>
+      )}
       {nextReservationId && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
           <p className="text-sm font-bold text-emerald-800">Siguiente paso: revisar la reserva #{nextReservationId}.</p>
@@ -381,11 +398,12 @@ export default function AdminPagosPage() {
                 <p className="text-[10px] text-red-500 bg-red-50 rounded-lg p-2">Motivo: {p.notas_admin}</p>
               )}
 
+              <button type="button" onClick={() => router.push(`/admin/reservas?id=${p.reserva_id}`)} className="w-full rounded-xl bg-blue-50 py-2.5 text-[10px] font-black uppercase tracking-widest text-blue-700 transition-colors hover:bg-blue-100">
+                Abrir reserva #{p.reserva_id}
+              </button>
+
               {p.estado === "aprobado" && (
                 <div className="space-y-2">
-                <button type="button" onClick={() => router.push(`/admin/reservas?id=${p.reserva_id}`)} className="w-full rounded-xl bg-blue-50 py-2.5 text-[10px] font-black uppercase tracking-widest text-blue-700 transition-colors hover:bg-blue-100">
-                  Continuar a reserva #{p.reserva_id}
-                </button>
                 <button
                   type="button"
                   onClick={() => downloadReceipt(p.id)}

@@ -963,11 +963,16 @@ export default function AdminReservasPage() {
         return (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4">
             <p className="text-sm font-bold text-blue-900">Reserva #{reservation.id} · Estado: {ESTADO_LABEL[reservation.estado] || reservation.estado.replace("_", " ")}.</p>
-            {reservation.estado === "confirmada" && (
-              <button type="button" onClick={() => router.push(`/admin/operaciones?reserva_id=${reservation.id}`)} className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-black uppercase tracking-widest text-white hover:bg-slate-700">
-                Continuar a despacho
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => router.push(`/admin/pagos?reserva_id=${reservation.id}`)} className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-black uppercase tracking-widest text-white hover:bg-emerald-700">
+                Ver pagos
               </button>
-            )}
+              {reservation.estado === "confirmada" && (
+                <button type="button" onClick={() => router.push(`/admin/operaciones?reserva_id=${reservation.id}`)} className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-black uppercase tracking-widest text-white hover:bg-slate-700">
+                  Continuar a despacho
+                </button>
+              )}
+            </div>
           </div>
         );
       })()}

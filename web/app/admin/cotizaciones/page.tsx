@@ -161,6 +161,7 @@ function AdminCotizacionesContent() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [createdReservationId, setCreatedReservationId] = useState<number | null>(null);
   const load = async (silencioso = false) => {
     if (!silencioso) setLoading(true);
     try {
@@ -462,6 +463,7 @@ function AdminCotizacionesContent() {
       setErr("Toma la cotización o solicita que te la reasignen antes de aprobarla.");
       return;
     }
+    setCreatedReservationId(null);
     setSaving(true); setErr("");
     try {
       const res = await fetch(`${API_URL}/api/admin/cotizaciones/${selected.id}/aprobar`, {
@@ -475,6 +477,7 @@ function AdminCotizacionesContent() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       setMsg(`✅ Cotización aprobada. Reserva #${data.reserva_id} creada; se asignará desde Despacho tras confirmarse el pago.`);
+      setCreatedReservationId(Number(data.reserva_id) || null);
       setSelected(null);
       load();
     } catch (e) { setErr(e instanceof Error ? e.message : "No se pudo aprobar la cotización. Intenta nuevamente."); }
@@ -712,6 +715,19 @@ function AdminCotizacionesContent() {
 
       {/* MENSAJES */}
       {msg && <div className="p-4 bg-emerald-50 border-l-4 border-emerald-500 text-emerald-700 text-sm font-bold rounded-r-xl">{msg}</div>}
+      {createdReservationId && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+          <p className="text-sm font-bold text-emerald-800">Continúa el flujo de la reserva #{createdReservationId}.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => router.push(`/admin/reservas?id=${createdReservationId}`)} className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-black uppercase tracking-widest text-white hover:bg-blue-700">
+              Abrir reserva
+            </button>
+            <button type="button" onClick={() => router.push(`/admin/pagos?reserva_id=${createdReservationId}`)} className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-black uppercase tracking-widest text-white hover:bg-emerald-700">
+              Ver pagos
+            </button>
+          </div>
+        </div>
+      )}
       {err && <div className="p-4 bg-red-50 border-l-4 border-red-500 text-red-700 text-sm font-bold rounded-r-xl">{err}</div>}
 
       {/* FILTRO TABS */}
@@ -1101,9 +1117,13 @@ function AdminCotizacionesContent() {
                 </div>
                 <div className="space-y-3 sm:col-span-2">
                   {request.error_despacho && <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-bold text-red-700">No se pudo preparar el despacho: {request.error_despacho}</p>}
-                  {request.reserva_id && <p className="rounded-xl border border-cyan-200 bg-cyan-50 p-3 text-xs font-bold text-cyan-800">
-                    Reserva de pago #{request.reserva_id} · Despacho: {request.estado_despacho || "pendiente"}
-                  </p>}
+                  {request.reserva_id && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-200 bg-cyan-50 p-3">
+                    <p className="text-xs font-bold text-cyan-800">Reserva de pago #{request.reserva_id} · Despacho: {request.estado_despacho || "pendiente"}</p>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => router.push(`/admin/reservas?id=${request.reserva_id}`)} className="rounded-lg bg-blue-600 px-3 py-2 text-[10px] font-black uppercase text-white hover:bg-blue-700">Abrir reserva</button>
+                      <button type="button" onClick={() => router.push(`/admin/pagos?reserva_id=${request.reserva_id}`)} className="rounded-lg bg-emerald-600 px-3 py-2 text-[10px] font-black uppercase text-white hover:bg-emerald-700">Ver pagos</button>
+                    </div>
+                  </div>}
                   <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
                     <div>
                       <label htmlFor={`custom-status-${request.id}`} className="mb-1.5 block text-[9px] font-black uppercase tracking-widest text-slate-500">Estado de seguimiento</label>
@@ -1386,11 +1406,17 @@ function AdminCotizacionesContent() {
               )}
 
               {selected.reserva_id && (
-                <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center gap-3">
-                  <CheckCircle2 size={20} className="text-emerald-600" />
-                  <div>
-                    <p className="text-xs font-black text-emerald-700">Reserva generada</p>
-                    <p className="text-[10px] text-emerald-600">Reserva #{selected.reserva_id} creada en el sistema</p>
+                <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
+                  <div className="flex items-center gap-3">
+                    <CheckCircle2 size={20} className="text-emerald-600" />
+                    <div>
+                      <p className="text-xs font-black text-emerald-700">Reserva generada</p>
+                      <p className="text-[10px] text-emerald-600">Reserva #{selected.reserva_id} creada en el sistema</p>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" onClick={() => router.push(`/admin/reservas?id=${selected.reserva_id}`)} className="rounded-lg bg-blue-600 px-3 py-2 text-[10px] font-black uppercase text-white hover:bg-blue-700">Abrir reserva</button>
+                    <button type="button" onClick={() => router.push(`/admin/pagos?reserva_id=${selected.reserva_id}`)} className="rounded-lg bg-emerald-600 px-3 py-2 text-[10px] font-black uppercase text-white hover:bg-emerald-700">Ver pagos</button>
                   </div>
                 </div>
               )}
