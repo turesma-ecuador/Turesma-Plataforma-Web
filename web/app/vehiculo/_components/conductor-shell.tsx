@@ -21,6 +21,7 @@ import { clearStoredUser } from "../../../lib/session";
 import { ConductorPanelProvider, useConductorPanelState } from "./use-conductor-panel";
 import { NotificationBell } from "../../../components/notification-bell";
 import { useMobileMenuAccessibility } from "../../../lib/use-mobile-menu-accessibility";
+import { ConductorGuidedTour } from "./conductor-guided-tour";
 
 type MenuItemType = {
   href: string;
@@ -45,7 +46,7 @@ const menuItems: MenuItemType[] = [
 export function ConductorShell({ children }: ConductorShellProps) {
   const pathname = usePathname();
   const panelState = useConductorPanelState();
-  const { user } = panelState;
+  const { user, checkingSession } = panelState;
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const mobileMenuRef = useRef<HTMLElement | null>(null);
   const mobileMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -210,7 +211,10 @@ export function ConductorShell({ children }: ConductorShellProps) {
           </div>
 
           <div className="flex items-center gap-3 md:gap-6">
-            <NotificationBell userId={user?.id} accent="red" portal="vehiculo" />
+            <div data-tour-target="conductor-notifications">
+              <NotificationBell userId={user?.id} accent="red" portal="vehiculo" />
+            </div>
+            <ConductorGuidedTour autoStart={!checkingSession && Boolean(user)} userId={user?.id} />
 
             <div className="flex items-center gap-3 border-l border-gray-200 pl-3 md:pl-6">
               <div className="hidden sm:block text-right">

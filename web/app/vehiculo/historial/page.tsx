@@ -41,7 +41,7 @@ export default function HistorialPage() {
     <div className="space-y-6 animate-in fade-in duration-500">
 
       {/* KPIs */}
-      <div className="grid grid-cols-3 gap-3">
+      <div data-tour-target="conductor-history-overview" className="grid grid-cols-3 gap-3">
         <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-center">
           <p className="text-3xl font-black text-emerald-700">{totalViajes}</p>
           <p className="text-[10px] font-black uppercase tracking-widest text-emerald-500 mt-1">Finalizados</p>

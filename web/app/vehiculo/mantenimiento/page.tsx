@@ -146,6 +146,10 @@ export default function ConductorMantenimientoPage() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
+      <div data-tour-target="conductor-maintenance-overview">
+        <h2 className="text-lg font-black text-slate-900">Mantenimiento del vehículo</h2>
+        <p className="mt-1 text-sm text-slate-500">Consulta los servicios registrados y deja constancia del mantenimiento realizado.</p>
+      </div>
 
       {vehiculo && (
         <div className="flex justify-end">

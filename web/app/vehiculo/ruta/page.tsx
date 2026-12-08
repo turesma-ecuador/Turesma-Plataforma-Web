@@ -87,6 +87,11 @@ export default function ConductorRegistrarRutaPage() {
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
 
+      <header data-tour-target="conductor-route-overview">
+        <h1 className="text-xl font-black text-slate-900">Registrar viaje ya realizado</h1>
+        <p className="mt-1 text-sm leading-relaxed text-slate-500">Usa este formulario para viajes acordados directamente con el cliente, no para actualizar un viaje asignado por Administración.</p>
+      </header>
+
       {/* VEHÍCULO ASIGNADO (automático) */}
       <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-center gap-3">
         <Bus size={18} className="text-blue-500 flex-shrink-0" />

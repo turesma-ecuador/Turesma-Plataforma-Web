@@ -101,6 +101,11 @@ export default function ConductorActivasPage() {
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
 
+      <div data-tour-target="conductor-active-intro" className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+        <h2 className="text-sm font-black uppercase tracking-wide text-slate-800">Tus viajes asignados</h2>
+        <p className="mt-1 text-xs leading-relaxed text-slate-600">Consulta aquí los detalles de tus asignaciones y comparte tu ubicación cuando Administración lo coordine.</p>
+      </div>
+
       {/* COMPARTIR UBICACIÓN EN TIEMPO REAL (ruta a recoger o al destino) */}
       <LocationSharing
         userId={user?.id ? Number(user.id) : undefined}

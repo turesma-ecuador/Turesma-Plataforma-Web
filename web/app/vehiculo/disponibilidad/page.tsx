@@ -61,7 +61,7 @@ export default function DisponibilidadPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <header>
+      <header data-tour-target="conductor-availability-overview">
         <p className="text-xs font-black uppercase tracking-[0.2em] text-[#E31E24]">Agenda del vehículo</p>
         <h1 className="mt-1 text-2xl font-black text-slate-900">Mi disponibilidad</h1>
         <p className="mt-2 text-sm font-medium text-slate-500">

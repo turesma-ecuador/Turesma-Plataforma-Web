@@ -27,7 +27,7 @@ export default function ConductorInicioPage() {
     <div className="space-y-6 animate-in fade-in duration-500">
 
       {/* ── KPIs ───────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+      <div data-tour-target="conductor-home-overview" className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {[
           { label: "Activos",     val: activasCount,     color: "text-blue-600",   bg: "bg-blue-50 border-blue-200",   icon: <Zap size={18} className="text-blue-500" />,   href: "/vehiculo/activas" },
           { label: "Completados", val: totalFinalizados, color: "text-emerald-600", bg: "bg-emerald-50 border-emerald-200", icon: <CheckCircle size={18} className="text-emerald-500" />, href: "/vehiculo/historial" },
