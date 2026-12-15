@@ -10,7 +10,7 @@ import { getAuthHeaders } from "../lib/session";
 import { LocalizedContent } from "../lib/i18n";
 
 const API_URL = API_BASE_URL;
-const NOTIFICATIONS_POLL_MS = 3000;
+const NOTIFICATIONS_POLL_MS = 5000;
 
 type NotificationItem = {
   id: number;
