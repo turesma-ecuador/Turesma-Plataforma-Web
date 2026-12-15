@@ -1,7 +1,7 @@
 export {};
 
 const pool = require("../../config/db");
-const { crearNotificacion, notificarAdminsPorReserva } = require("../../config/notificaciones");
+const { crearNotificacion, notificarAdmins, notificarAdminsPorReserva } = require("../../config/notificaciones");
 const { getPricing, roadDistanceKm, calculateQuote } = require("../../config/pricing");
 
 const validarResponsableCotizacion = async (client: any, cotizacion: any, adminId: number) => {
@@ -718,6 +718,12 @@ const crearCotizacion = async (req: any, res: any) => {
         [cotizacion.id, cotizacion.valor_ofrecido]
       );
     }
+    await notificarAdmins(
+      Number(usuario_id),
+      `Nueva cotización #${cotizacion.id}: ${origen} → ${destino}.`,
+      "cotizacion",
+      Number(cotizacion.id)
+    );
     return res.status(201).json(cotizacion);
   } catch (e) {
     console.error(e);

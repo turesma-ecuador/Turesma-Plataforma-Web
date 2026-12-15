@@ -5,6 +5,7 @@ const queries = [];
 let currentReservation;
 let pendingPaymentRows = [];
 let activeOperationRows = [];
+const quoteNotifications = [];
 
 const pool = {
   async query(sql, params = []) {
@@ -82,7 +83,7 @@ installMock("../dist/config/reservaMailer", {
 });
 installMock("../dist/config/notificaciones", {
   async crearNotificacion() {},
-  async notificarAdmins() {},
+  async notificarAdmins(...args) { quoteNotifications.push(args); },
   async notificarAdminsPorReserva() {},
 });
 installMock("../dist/config/pricing", {
@@ -190,6 +191,7 @@ test("crea una reserva de ida y regreso con fecha y hora de recogida", async () 
 
 test("guarda modalidad y duración en horas al crear una cotización", async () => {
   queries.length = 0;
+  quoteNotifications.length = 0;
   const res = response();
 
   await crearCotizacion({
@@ -215,6 +217,7 @@ test("guarda modalidad y duración en horas al crear una cotización", async () 
   assert.equal(insert.params.at(-3), "horas");
   assert.equal(insert.params.at(-2), 2.5);
   assert.deepEqual(JSON.parse(insert.params.at(-1)), []);
+  assert.deepEqual(quoteNotifications, [[7, "Nueva cotización #89: Quito → Baños.", "cotizacion", 89]]);
 });
 
 test("valida y guarda itinerario continuo al crear una cotización", async () => {
