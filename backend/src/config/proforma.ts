@@ -65,6 +65,7 @@ const buildProformaData = async (cotizacionId: number) => {
   const r = await pool.query(
     `SELECT c.id, c.origen, c.destino, c.fecha_servicio, c.fecha_fin, c.hora_salida, c.itinerario,
             c.fecha_regreso, c.hora_regreso, c.num_personas,
+            c.modalidad_servicio, c.duracion_horas,
             c.notas, c.tipo_vehiculo, c.proforma_numero,
             COALESCE(c.precio_final, c.precio_estimado, 0)::numeric AS precio,
             u.nombre AS cliente_nombre, u.email AS cliente_email,
@@ -102,6 +103,8 @@ const buildProformaData = async (cotizacionId: number) => {
         ).join("\n")}`] : []),
       ].filter(Boolean).join("\n\n"),
       itinerario: itinerary, tipo_vehiculo: c.tipo_vehiculo,
+      modalidad_servicio: c.modalidad_servicio,
+      duracion_horas: c.duracion_horas,
     },
     precio: Number(c.precio) || 0,
   };
@@ -111,9 +114,11 @@ const buildProformaDataDeReserva = async (reservaId: number, usuarioId: number) 
   const reservationResult = await pool.query(
     `SELECT r.id, rp.id AS requerimiento_id, r.origen, r.destino,
             COALESCE(r.fecha_salida::date, r.fecha_servicio::date, r.fecha_reserva)::text AS fecha_servicio,
+            r.fecha_fin::text AS fecha_fin,
             COALESCE(r.hora_salida::text, c.hora_salida) AS hora_salida,
             r.fecha_regreso::text AS fecha_regreso, r.hora_regreso::text AS hora_regreso,
-            r.num_personas, r.notas, COALESCE(r.tipo_vehiculo, v.tipo) AS tipo_vehiculo,
+            r.num_personas, r.notas, r.itinerario,
+            COALESCE(r.tipo_vehiculo, v.tipo) AS tipo_vehiculo,
             r.total::numeric AS precio,
             u.nombre AS cliente_nombre, u.email AS cliente_email,
             u.telefono AS cliente_telefono, u.cedula AS cliente_cedula,
@@ -149,12 +154,23 @@ const buildProformaDataDeReserva = async (reservaId: number, usuarioId: number) 
         origen: currentReservation.origen,
         destino: currentReservation.destino,
         fecha_servicio: currentReservation.fecha_servicio,
+        fecha_fin: currentReservation.fecha_fin,
         hora_salida: currentReservation.hora_salida,
         fecha_regreso: currentReservation.fecha_regreso,
         hora_regreso: currentReservation.hora_regreso,
         num_personas: currentReservation.num_personas,
-        notas: currentReservation.notas,
         tipo_vehiculo: currentReservation.tipo_vehiculo,
+        itinerario: Array.isArray(currentReservation.itinerario)
+          ? currentReservation.itinerario
+          : quoteData.servicio.itinerario || [],
+        notas: [
+          currentReservation.notas,
+          ...((Array.isArray(currentReservation.itinerario) ? currentReservation.itinerario : quoteData.servicio.itinerario || []).length
+            ? [`Itinerario continuo:\n${(Array.isArray(currentReservation.itinerario) ? currentReservation.itinerario : quoteData.servicio.itinerario || []).map((point: Record<string, unknown>, index: number) =>
+              `${index + 1}. ${point.label}${point.fecha_llegada ? ` · llegada ${point.fecha_llegada}` : ""}${Number(point.dias_estadia) ? ` · estadía ${point.dias_estadia} día(s)` : ""}${point.hora_salida ? ` · salida ${point.hora_salida}` : ""}`
+            ).join("\n")}`]
+            : []),
+        ].filter(Boolean).join("\n\n"),
       };
       return quoteData;
     }
@@ -175,12 +191,21 @@ const buildProformaDataDeReserva = async (reservaId: number, usuarioId: number) 
       origen: reservation.origen,
       destino: reservation.destino,
       fecha_servicio: reservation.fecha_servicio,
+      fecha_fin: reservation.fecha_fin,
       hora_salida: reservation.hora_salida,
       fecha_regreso: reservation.fecha_regreso,
       hora_regreso: reservation.hora_regreso,
       num_personas: reservation.num_personas,
-      notas: reservation.notas,
       tipo_vehiculo: reservation.tipo_vehiculo,
+      notas: [
+        reservation.notas,
+        ...(Array.isArray(reservation.itinerario) && reservation.itinerario.length
+          ? [`Itinerario continuo:\n${reservation.itinerario.map((point: Record<string, unknown>, index: number) =>
+            `${index + 1}. ${point.label}${point.fecha_llegada ? ` · llegada ${point.fecha_llegada}` : ""}${Number(point.dias_estadia) ? ` · estadía ${point.dias_estadia} día(s)` : ""}${point.hora_salida ? ` · salida ${point.hora_salida}` : ""}`
+          ).join("\n")}`]
+          : []),
+      ].filter(Boolean).join("\n\n"),
+      itinerario: Array.isArray(reservation.itinerario) ? reservation.itinerario : [],
     },
     precio: Number(reservation.precio) || 0,
   };
@@ -224,7 +249,10 @@ const buildProformaDataRequerimiento = async (requerimientoId: number, usuarioId
       `Grupo ${index + 1}${group.tipo_vehiculo ? ` · ${group.tipo_vehiculo}` : ""}`,
       `Desde: ${group.origen || "por definir"} / Hasta: ${group.destino || "por definir"}`,
       `Fecha: ${fmtFecha(group.fecha_servicio)}${group.fecha_fin ? ` al ${fmtFecha(group.fecha_fin)}` : ""}${group.hora_salida ? ` · ${group.hora_salida}` : ""}`,
-      `${quantity} vehículo(s)${group.pasajeros_por_vehiculo ? ` · ${group.pasajeros_por_vehiculo} pasajeros por unidad` : ""}`,
+      `${quantity} vehículo(s)` +
+        (group.pasajeros_totales
+          ? ` · ${group.pasajeros_totales} pasajeros totales`
+          : group.pasajeros_por_vehiculo ? ` · ${group.pasajeros_por_vehiculo} pasajeros por unidad` : ""),
       group.paradas ? `Paradas: ${group.paradas}` : "",
       ...(Array.isArray(group.itinerario) && group.itinerario.length
         ? [`Itinerario continuo:\n${group.itinerario.map((stop: Record<string, unknown>, stopIndex: number) =>

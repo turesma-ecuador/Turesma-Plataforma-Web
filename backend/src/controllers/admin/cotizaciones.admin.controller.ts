@@ -38,6 +38,23 @@ const toServiceTimestamp = (date: string, time: any) => {
   return `${date} ${normalizedTime}:00`;
 };
 
+const getEcuadorDateTime = () => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Guayaquil",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date());
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value || "";
+  return {
+    date: `${value("year")}-${value("month")}-${value("day")}`,
+    time: `${value("hour") === "24" ? "00" : value("hour")}:${value("minute")}`,
+  };
+};
+
 const toEstimatedArrivalTimestamp = (date: string, departureTime: any, arrivalTime: any) => {
   if (typeof arrivalTime !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(arrivalTime.trim())) return null;
   const normalizedDeparture = typeof departureTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(departureTime.trim())
@@ -681,6 +698,13 @@ const crearCotizacion = async (req: any, res: any) => {
     // que crea cotizaciones a nombre de un cliente no pasa por este candado.
     const rol = String(req.user?.rol || "").toLowerCase();
     if (rol === "cliente") {
+      const now = getEcuadorDateTime();
+      if (fechaServicio < now.date) {
+        return res.status(400).json({ error: "La fecha de inicio no puede ser anterior a la fecha actual." });
+      }
+      if (fechaServicio === now.date && horaSalida && horaSalida < now.time) {
+        return res.status(400).json({ error: "La hora de salida no puede ser anterior a la hora actual." });
+      }
       const v = await pool.query("SELECT COALESCE(estado_verificacion, 'no_verificado') AS estado FROM usuarios WHERE id = $1", [usuario_id]);
       if ((v.rows[0]?.estado || "no_verificado") !== "verificado") {
         return res.status(403).json({

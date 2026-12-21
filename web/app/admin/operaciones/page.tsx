@@ -715,31 +715,6 @@ export default function OperacionesPage() {
     }
   };
 
-  const updateOperationState = async (operation: Operation, estado: "en_curso" | "completada") => {
-    const message = estado === "en_curso"
-      ? "¿Confirmaste por llamada o WhatsApp que el servicio ya inició?"
-      : `¿Confirmaste por llamada o WhatsApp que terminó la operación #${operation.id}?${operation.estado === "asignada" ? "\n\nNo se registrará una hora de inicio que no fue reportada." : ""}`;
-    if (!window.confirm(message)) return;
-
-    setSaving(true);
-    setError("");
-    setMessage("");
-    try {
-      await request(`/api/admin/operaciones/${operation.id}/estado`, {
-        method: "PATCH",
-        body: JSON.stringify({ estado, canal_confirmacion: "llamada_o_whatsapp" }),
-      });
-      setMessage(estado === "en_curso"
-        ? `Se registró el inicio de la operación #${operation.id}.`
-        : `Se registró la finalización de la operación #${operation.id}.`);
-      await load();
-    } catch (stateError) {
-      setError(stateError instanceof Error ? stateError.message : "No se pudo actualizar el estado de la operación");
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const createOperation = async (event: FormEvent) => {
     event.preventDefault();
     setSaving(true);
@@ -1353,8 +1328,6 @@ export default function OperacionesPage() {
 
                   <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
                     <button onClick={() => void openOperationHistory(operation)} className="rounded-lg bg-violet-50 px-3 py-2 text-xs font-bold text-violet-700">Historial</button>
-                    {operation.estado === "asignada" && <button onClick={() => void updateOperationState(operation, "en_curso")} disabled={saving} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Registrar inicio</button>}
-                    {["asignada", "en_curso", "incidencia"].includes(operation.estado) && <button onClick={() => void updateOperationState(operation, "completada")} disabled={saving} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Registrar finalización</button>}
                     {["programada", "asignada"].includes(operation.estado)
                       && subcontractState === "no_requerida"
                       && (!isMultiUnitSpecialOperation || hasAssignedResources(operation))

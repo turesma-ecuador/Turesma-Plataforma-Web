@@ -17,6 +17,24 @@ const optionalText = (value: unknown, maxLength: number): string | null | undefi
   return text || null;
 };
 
+const getEcuadorDateTime = () => {
+  const now = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Guayaquil",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date());
+  const value = (type: Intl.DateTimeFormatPartTypes) => now.find((part) => part.type === type)?.value || "";
+  const hour = value("hour") === "24" ? "00" : value("hour");
+  return {
+    date: `${value("year")}-${value("month")}-${value("day")}`,
+    time: `${hour}:${value("minute")}`,
+  };
+};
+
 const validDate = (value: unknown): string | null | undefined => {
   if (value === undefined || value === null || value === "") return null;
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
@@ -61,6 +79,9 @@ const normalizeServiceGroups = (value: unknown) => {
     const passengers = group.pasajeros_por_vehiculo === "" || group.pasajeros_por_vehiculo == null
       ? null
       : Number(group.pasajeros_por_vehiculo);
+    const totalPassengers = group.pasajeros_totales === "" || group.pasajeros_totales == null
+      ? null
+      : Number(group.pasajeros_totales);
     const startDate = validDate(group.fecha_servicio);
     const endDate = validDate(group.fecha_fin);
     const departureTime = optionalText(group.hora_salida, 10);
@@ -73,6 +94,7 @@ const normalizeServiceGroups = (value: unknown) => {
 
     if (!Number.isInteger(count) || count < 1 || count > 1000) return null;
     if (passengers !== null && (!Number.isInteger(passengers) || passengers < 1 || passengers > 1000)) return null;
+    if (totalPassengers !== null && (!Number.isInteger(totalPassengers) || totalPassengers < 1 || totalPassengers > 100000)) return null;
     if ([startDate, endDate].includes(undefined) || [departureTime, origin, destination, vehicleType, stops, details].includes(undefined) || !itinerary) return null;
     if (departureTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(departureTime)) return null;
     if (typeof group.simultaneo !== "boolean") return null;
@@ -81,6 +103,7 @@ const normalizeServiceGroups = (value: unknown) => {
       cantidad_vehiculos: count,
       tipo_vehiculo: vehicleType,
       pasajeros_por_vehiculo: passengers,
+      pasajeros_totales: totalPassengers,
       fecha_servicio: startDate,
       fecha_fin: endDate,
       hora_salida: departureTime,
@@ -97,8 +120,15 @@ const normalizeServiceGroups = (value: unknown) => {
 };
 
 const validateServiceGroupDates = (groups: NonNullable<ReturnType<typeof normalizeServiceGroups>>) => {
+  const now = getEcuadorDateTime();
   for (const group of groups) {
-    const { fecha_servicio: startDate, fecha_fin: endDate, itinerario } = group;
+    const { fecha_servicio: startDate, fecha_fin: endDate, hora_salida: startTime, itinerario } = group;
+    if (startDate && startDate < now.date) {
+      return "La fecha de inicio no puede ser anterior a la fecha actual.";
+    }
+    if (startDate === now.date && startTime && startTime < now.time) {
+      return "La hora de salida no puede ser anterior a la hora actual.";
+    }
     if (endDate && (!startDate || endDate < startDate)) {
       return "La fecha final del servicio no puede ser anterior a la fecha de inicio.";
     }

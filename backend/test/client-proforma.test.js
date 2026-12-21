@@ -9,6 +9,10 @@ const reservation = {
   hora_salida: "08:30",
   fecha_regreso: "2026-11-15",
   hora_regreso: "10:00",
+  fecha_fin: "2026-11-15",
+  itinerario: [
+    { label: "Portoviejo", fecha_llegada: "2026-11-12", dias_estadia: 1, hora_salida: "08:00" },
+  ],
   num_personas: 6,
   notas: "Viaje familiar",
   tipo_vehiculo: "van",
@@ -23,8 +27,8 @@ const customRequest = {
   organizacion: "Empresa de prueba",
   detalles: "Traslado de personal en dos rutas",
   service_groups: [
-    { cantidad_vehiculos: 2, tipo_vehiculo: "Bus", pasajeros_por_vehiculo: 40, fecha_servicio: "2026-11-11", origen: "Quito", destino: "Manta", precio_total: 1100 },
-    { cantidad_vehiculos: 1, tipo_vehiculo: "SUV", pasajeros_por_vehiculo: 4, fecha_servicio: "2026-11-12", origen: "Manta", destino: "Montecristi", precio_total: 450 },
+    { cantidad_vehiculos: 2, tipo_vehiculo: "Bus", pasajeros_por_vehiculo: 40, pasajeros_totales: 75, fecha_servicio: "2026-11-11", origen: "Quito", destino: "Manta", precio_total: 1100 },
+    { cantidad_vehiculos: 1, tipo_vehiculo: "SUV", pasajeros_por_vehiculo: 4, pasajeros_totales: 4, fecha_servicio: "2026-11-12", origen: "Manta", destino: "Montecristi", precio_total: 450 },
   ],
   precio_final: "1550.00",
   estado: "propuesta_enviada",
@@ -73,6 +77,8 @@ test("genera proforma para reserva propia sin cotización vinculada", async () =
   assert.equal(data.precio, 420);
   assert.equal(data.servicio.tipo_vehiculo, "van");
   assert.equal(data.servicio.fecha_regreso, "2026-11-15");
+  assert.equal(data.servicio.fecha_fin, "2026-11-15");
+  assert.equal(data.servicio.itinerario[0].label, "Portoviejo");
 
   const pdf = await generarProformaPDF(data);
   assert.ok(Buffer.isBuffer(pdf));
@@ -90,6 +96,7 @@ test("genera una proforma multigrupo con subtotales por grupo y protege la propi
   assert.equal(data.precio, 1550);
   assert.equal(data.proformaItems.length, 2);
   assert.match(data.proformaItems[0].descripcion, /Desde: Quito \/ Hasta: Manta/);
+  assert.match(data.proformaItems[0].descripcion, /75 pasajeros totales/);
   assert.equal(data.proformaItems[0].precio_unitario, 550);
   assert.equal(data.proformaItems[1].total, 450);
   assert.equal(await buildProformaDataRequerimiento(44, 8), null);

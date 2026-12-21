@@ -130,6 +130,23 @@ const siguienteFecha = (fecha: string) => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 };
 
+const getEcuadorDateTime = () => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Guayaquil",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date());
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value || "";
+  return {
+    date: `${value("year")}-${value("month")}-${value("day")}`,
+    time: `${value("hour")}:${value("minute")}`,
+  };
+};
+
 const sumarMinutosHora = (hora: string, minutos: number) => {
   const [hours, minutes] = hora.split(":").map(Number);
   if (!Number.isFinite(hours) || !Number.isFinite(minutes) || !Number.isFinite(minutos)) return "";
@@ -462,7 +479,9 @@ export default function ClienteCotizarPage() {
   }, { enabled: !checkingSession && !!userId, intervalMs: 5000, immediate: false });
 
   const getDateStepError = () => {
+    const now = getEcuadorDateTime();
     if (!form.fecha_servicio) return "Selecciona la fecha de inicio del servicio.";
+    if (form.fecha_servicio < now.date) return "La fecha de inicio no puede ser anterior a la fecha actual.";
     if (variosDias && !form.fecha_fin) return "Toca también el último día del viaje en el calendario.";
     if (variosDias && form.fecha_fin < form.fecha_servicio) return "La fecha final no puede ser anterior a la salida.";
     if (variosDias && diasEntre(form.fecha_servicio, form.fecha_fin) > MAX_DIAS) return `El servicio no puede superar los ${MAX_DIAS} días seguidos.`;
@@ -496,6 +515,10 @@ export default function ClienteCotizarPage() {
       const dateError = getDateStepError();
       if (dateError) return dateError;
       if (!form.hora_salida) return "Indica la hora de salida que prefieres.";
+      const now = getEcuadorDateTime();
+      if (form.fecha_servicio === now.date && form.hora_salida < now.time) {
+        return "La hora de salida no puede ser anterior a la hora actual.";
+      }
       if (!modoItinerario && !form.hora_llegada_estimada) return "Indica una hora estimada de llegada.";
       if (!modoItinerario && duracionEntreHoras(form.hora_salida, form.hora_llegada_estimada) <= 0) {
         return "La llegada estimada debe ser posterior a la salida.";
@@ -747,19 +770,20 @@ export default function ClienteCotizarPage() {
                       </div>
                       <div className="space-y-1.5">
                         <label htmlFor={`custom-date-${index}`} className="text-[10px] font-black uppercase tracking-widest text-slate-500">Fecha de inicio</label>
-                        <input id={`custom-date-${index}`} type="date" value={group.fecha_servicio}
+                        <input id={`custom-date-${index}`} type="date" min={getEcuadorDateTime().date} value={group.fecha_servicio}
                           onChange={event => updateCustomServiceGroup(index, { fecha_servicio: event.target.value })}
                           className={INPUT} />
                       </div>
                       <div className="space-y-1.5">
                         <label htmlFor={`custom-end-date-${index}`} className="text-[10px] font-black uppercase tracking-widest text-slate-500">Fecha final</label>
-                        <input id={`custom-end-date-${index}`} type="date" min={group.fecha_servicio || undefined} value={group.fecha_fin}
+                        <input id={`custom-end-date-${index}`} type="date" min={group.fecha_servicio || getEcuadorDateTime().date} value={group.fecha_fin}
                           onChange={event => updateCustomServiceGroup(index, { fecha_fin: event.target.value })}
                           className={INPUT} />
                       </div>
                       <div className="space-y-1.5">
                         <label htmlFor={`custom-time-${index}`} className="text-[10px] font-black uppercase tracking-widest text-slate-500">Hora de salida</label>
                         <input id={`custom-time-${index}`} type="time" value={group.hora_salida}
+                          min={group.fecha_servicio === getEcuadorDateTime().date ? getEcuadorDateTime().time : undefined}
                           onChange={event => updateCustomServiceGroup(index, { hora_salida: event.target.value })}
                           className={INPUT} />
                       </div>
@@ -1168,7 +1192,9 @@ export default function ClienteCotizarPage() {
                   onSelectEnd={(f) => setForm(p => ({ ...p, fecha_fin: f }))}
                   maxDays={MAX_DIAS}
                   allowUnassigned
-                  minDate={regresoOtraFecha && fechaCalendarioActiva === "regreso" && form.fecha_servicio ? siguienteFecha(form.fecha_servicio) : ""}
+                  minDate={regresoOtraFecha && fechaCalendarioActiva === "regreso" && form.fecha_servicio
+                    ? siguienteFecha(form.fecha_servicio)
+                    : getEcuadorDateTime().date}
                   selectionLabel={regresoOtraFecha ? fechaCalendarioActiva === "salida" ? "Fecha de salida" : "Fecha de recogida" : ""}
                   secondaryValue={regresoOtraFecha ? fechaCalendarioActiva === "salida" ? form.fecha_regreso : form.fecha_servicio : ""}
                   secondaryLabel={regresoOtraFecha ? fechaCalendarioActiva === "salida" ? "Regreso" : "Salida del viaje" : ""}
@@ -1199,6 +1225,7 @@ export default function ClienteCotizarPage() {
                     id="hora-salida"
                     type="time"
                     value={form.hora_salida}
+                    min={form.fecha_servicio === getEcuadorDateTime().date ? getEcuadorDateTime().time : undefined}
                     onChange={e => {
                       const horaSalida = e.target.value;
                       setForm(p => ({

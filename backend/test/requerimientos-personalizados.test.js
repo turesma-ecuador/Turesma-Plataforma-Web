@@ -149,14 +149,14 @@ test("explica cuando la fecha final no cubre la estadía de un destino", async (
       grupos_servicio: [{
         cantidad_vehiculos: 1,
         pasajeros_por_vehiculo: 19,
-        fecha_servicio: "2026-11-30",
-        fecha_fin: "2026-12-01",
+        fecha_servicio: "2027-01-30",
+        fecha_fin: "2027-01-31",
         hora_salida: "13:10",
         origen: "Manta",
         destino: "Quito",
         itinerario: [{
           destino: "Cuenca",
-          fecha_llegada: "2026-12-01",
+          fecha_llegada: "2027-01-31",
           dias_estadia: 1,
           hora_salida: "12:10",
         }],
@@ -166,7 +166,7 @@ test("explica cuando la fecha final no cubre la estadía de un destino", async (
   }, res);
 
   assert.equal(res.statusCode, 400);
-  assert.match(res.body.error, /02\/12\/2026/);
+  assert.match(res.body.error, /01\/02\/2027/);
   assert.match(res.body.error, /Cuenca/);
 });
 
@@ -175,15 +175,15 @@ test("valida varios límites y fechas del requerimiento antes de guardarlo", asy
     cantidad_vehiculos: 1,
     tipo_vehiculo: "minibus",
     pasajeros_por_vehiculo: 19,
-    fecha_servicio: "2026-11-30",
-    fecha_fin: "2026-12-02",
+    fecha_servicio: "2027-01-30",
+    fecha_fin: "2027-02-02",
     hora_salida: "13:10",
     origen: "Manta",
     destino: "Quito",
     paradas: "",
     detalles: "",
     simultaneo: false,
-    itinerario: [{ destino: "Cuenca", fecha_llegada: "2026-12-01", dias_estadia: 1, hora_salida: "12:10" }],
+    itinerario: [{ destino: "Cuenca", fecha_llegada: "2027-01-31", dias_estadia: 1, hora_salida: "12:10" }],
   };
   const makeRequest = (groupOverrides = {}, requestOverrides = {}) => ({
     detalles: "Necesitamos transporte para una actividad empresarial.",
@@ -200,19 +200,19 @@ test("valida varios límites y fechas del requerimiento antes de guardarlo", asy
     ["pasajeros fraccionarios", { pasajeros_por_vehiculo: 1.5 }, {}, /campos de cada grupo/],
     ["más de mil pasajeros por vehículo", { pasajeros_por_vehiculo: 1001 }, {}, /campos de cada grupo/],
     ["fecha de inicio inexistente", { fecha_servicio: "2026-02-31" }, {}, /campos de cada grupo/],
-    ["fecha final anterior al inicio", { fecha_fin: "2026-11-29" }, {}, /fecha final.*anterior/],
-    ["llegada anterior al inicio", { fecha_servicio: "2026-12-02", fecha_fin: "2026-12-04" }, {}, /llegada a Cuenca.*posterior/],
+    ["fecha final anterior al inicio", { fecha_fin: "2027-01-29" }, {}, /fecha final.*anterior/],
+    ["llegada anterior al inicio", { fecha_servicio: "2027-02-02", fecha_fin: "2027-02-04" }, {}, /llegada a Cuenca.*posterior/],
     ["llegada posterior al final", {
-      itinerario: [{ ...validGroup.itinerario[0], fecha_llegada: "2026-12-03" }],
+      itinerario: [{ ...validGroup.itinerario[0], fecha_llegada: "2027-02-03" }],
     }, {}, /llegada a Cuenca.*posterior/],
     ["estadía sin fecha de llegada", { itinerario: [{ ...validGroup.itinerario[0], fecha_llegada: "" }] }, {}, /estadía en Cuenca.*fecha de llegada/],
     ["estadía sin fecha final", { fecha_fin: "" }, {}, /estadía en Cuenca.*final del servicio/],
-    ["estadía no cubierta por el final del grupo", { fecha_fin: "2026-12-01" }, {}, /02\/12\/2026.*Cuenca/],
+    ["estadía no cubierta por el final del grupo", { fecha_fin: "2027-01-31" }, {}, /01\/02\/2027.*Cuenca/],
     ["estadías acumuladas exceden el período", {
-      fecha_fin: "2026-12-01",
+      fecha_fin: "2027-01-31",
       itinerario: [
-        { destino: "Cuenca", fecha_llegada: "2026-11-30", dias_estadia: 1, hora_salida: "" },
-        { destino: "Quito", fecha_llegada: "2026-11-30", dias_estadia: 1, hora_salida: "" },
+        { destino: "Cuenca", fecha_llegada: "2027-01-30", dias_estadia: 1, hora_salida: "" },
+        { destino: "Quito", fecha_llegada: "2027-01-30", dias_estadia: 1, hora_salida: "" },
       ],
     }, {}, /estadías suman 2 días.*solo permite 1/],
     ["destino intermedio vacío", { itinerario: [{ ...validGroup.itinerario[0], destino: " " }] }, {}, /campos de cada grupo/],
@@ -268,12 +268,12 @@ test("valida y guarda un requerimiento personalizado asociado al cliente autenti
           cantidad_vehiculos: 10,
           tipo_vehiculo: "Bus",
           pasajeros_por_vehiculo: 40,
-          fecha_servicio: "2026-11-10",
-          fecha_fin: "2026-11-11",
+          fecha_servicio: "2027-01-10",
+          fecha_fin: "2027-01-11",
           hora_salida: "08:30",
           origen: "Manta",
           destino: "Quito",
-          itinerario: [{ destino: "Cuenca", fecha_llegada: "2026-11-10", dias_estadia: 1, hora_salida: "10:00" }],
+          itinerario: [{ destino: "Cuenca", fecha_llegada: "2027-01-10", dias_estadia: 1, hora_salida: "10:00" }],
           paradas: "Portoviejo",
           detalles: "Recoger al personal en la terminal.",
           simultaneo: true,
@@ -282,7 +282,7 @@ test("valida y guarda un requerimiento personalizado asociado al cliente autenti
           cantidad_vehiculos: 1,
           tipo_vehiculo: "SUV",
           pasajeros_por_vehiculo: 4,
-          fecha_servicio: "2026-11-10",
+          fecha_servicio: "2027-01-10",
           fecha_fin: "",
           hora_salida: "09:00",
           origen: "Manta",
@@ -302,7 +302,7 @@ test("valida y guarda un requerimiento personalizado asociado al cliente autenti
   assert.equal(queries.at(-1).params[3], "Varios");
   assert.equal(JSON.parse(queries.at(-1).params[11])[0].simultaneo, true);
   assert.deepEqual(JSON.parse(queries.at(-1).params[11])[0].itinerario, [
-    { destino: "Cuenca", fecha_llegada: "2026-11-10", hora_salida: "10:00", dias_estadia: 1 },
+    { destino: "Cuenca", fecha_llegada: "2027-01-10", hora_salida: "10:00", dias_estadia: 1 },
   ]);
   assert.equal(sentNotifications.length, 0);
   assert.equal(savedRequest.responsable_admin_id, null);
@@ -392,9 +392,9 @@ test("acepta la propuesta de forma idempotente y crea una reserva maestra por el
   const reservationInsert = queries.find(item => item.query.startsWith("insert into reservas"));
   assert.ok(reservationInsert);
   assert.match(reservationInsert.query, /fecha_servicio, fecha_salida, responsable_admin_id\) values \(\$1, \$2, \$3, \$3, \$4, \$5, 'pendiente_pago', \$6, \$7, 'varios', \$8, 0, 'pendiente', \$9, \$10::timestamp, \$11\)/);
-  assert.equal(reservationInsert.params[1], "2026-11-10");
-  assert.equal(reservationInsert.params[8], "2026-11-10");
-  assert.equal(reservationInsert.params[9], "2026-11-10 08:30");
+  assert.equal(reservationInsert.params[1], "2027-01-10");
+  assert.equal(reservationInsert.params[8], "2027-01-10");
+  assert.equal(reservationInsert.params[9], "2027-01-10 08:30");
   assert.equal(reservationInsert.params[10], 2);
 
   const second = response();
@@ -454,7 +454,7 @@ test("al aceptar una propuesta parcial prepara el pago solo para los grupos incl
   const reservationInsert = queries.find(item => item.query.startsWith("insert into reservas") && item.params[4] === 900);
   assert.ok(reservationInsert);
   assert.equal(reservationInsert.params[3], 4);
-  assert.equal(reservationInsert.params[8], "2026-11-10");
-  assert.equal(reservationInsert.params[9], "2026-11-10 09:00");
+  assert.equal(reservationInsert.params[8], "2027-01-10");
+  assert.equal(reservationInsert.params[9], "2027-01-10 09:00");
   savedRequest = original;
 });

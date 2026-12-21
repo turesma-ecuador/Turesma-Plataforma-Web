@@ -19,6 +19,7 @@ const { authRateLimit } = require("./middleware/auth-rate-limit.middleware");
 const { servePrivateFile } = require("./controllers/private-files.controller");
 const { assertStorageConfig, getUploadsRoot } = require("./config/storage");
 const { procesarAvisosMatricula } = require("./controllers/admin/matriculas.admin.controller");
+const { syncReservaEstadosAutomaticos } = require("./config/reservaEstadoAuto");
 
 const app = express();
 const uploadsRoot = getUploadsRoot();
@@ -101,6 +102,15 @@ const startServer = async () => {
     revisarMatriculas();
     const matriculaAvisosInterval = setInterval(revisarMatriculas, 6 * 60 * 60 * 1000);
     matriculaAvisosInterval.unref();
+
+    const revisarEstadosReservas = () => {
+      void syncReservaEstadosAutomaticos().catch((error: any) => {
+        console.error("Error sincronizando estados automáticos de reservas:", error);
+      });
+    };
+    revisarEstadosReservas();
+    const estadosReservasInterval = setInterval(revisarEstadosReservas, 60 * 1000);
+    estadosReservasInterval.unref();
 
     app.listen(PORT, () => {
       console.log(`Servidor corriendo en puerto ${PORT} - http://localhost:${PORT}`);
