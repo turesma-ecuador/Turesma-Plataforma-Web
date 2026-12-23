@@ -50,19 +50,49 @@ const getDashboardData = async (req: any, res: any) => {
           ORDER BY total DESC
         `, rangeParams),
         pool.query(`
+          WITH reservas_por_vehiculo AS (
+            SELECT
+              r.vehiculo_id,
+              COALESCE(SUM(r.monto_pagado), 0)::numeric AS ingresos,
+              COUNT(*) FILTER (WHERE r.estado <> 'cancelada')::int AS reservas
+            FROM reservas r
+            WHERE 1=1 ${rangeClause("r.fecha_reserva")}
+            GROUP BY r.vehiculo_id
+          ),
+          mantenimiento_por_vehiculo AS (
+            SELECT
+              m.vehiculo_id,
+              COALESCE(SUM(m.costo), 0)::numeric AS gasto
+            FROM mantenimiento_vehiculos m
+            WHERE ${recognizedMaintenanceCost("m")}
+              ${rangeClause("COALESCE(m.fecha_realizada, m.fecha_programada)")}
+            GROUP BY m.vehiculo_id
+          ),
+          resumen_vehiculos AS (
+            SELECT
+              COALESCE(r.vehiculo_id, m.vehiculo_id) AS vehiculo_id,
+              COALESCE(r.ingresos, 0)::numeric AS ingresos,
+              COALESCE(m.gasto, 0)::numeric AS gasto,
+              (COALESCE(r.ingresos, 0) - COALESCE(m.gasto, 0))::numeric AS ganancias,
+              COALESCE(r.reservas, 0)::int AS reservas
+            FROM reservas_por_vehiculo r
+            FULL OUTER JOIN mantenimiento_por_vehiculo m
+              ON r.vehiculo_id IS NOT DISTINCT FROM m.vehiculo_id
+          )
           SELECT
-            v.placa,
-            v.modelo,
-            v.tipo,
-            COALESCE(SUM(r.monto_pagado), 0)::numeric AS ingresos,
-            (COUNT(r.id) FILTER (WHERE r.estado <> 'cancelada'))::int AS reservas,
-            COALESCE(SUM(CASE WHEN r.estado IN ('confirmada','en_curso','finalizada') THEN r.num_personas ELSE 0 END), 0)::int AS pasajeros
-          FROM vehiculos v
-          LEFT JOIN reservas r ON r.vehiculo_id = v.id ${rangeClause("r.fecha_reserva")}
-          WHERE v.activo = true
-          GROUP BY v.id, v.placa, v.modelo, v.tipo
-          ORDER BY reservas DESC, ingresos DESC
-          LIMIT 8
+            rv.vehiculo_id,
+            CASE
+              WHEN rv.vehiculo_id IS NULL THEN 'Sin vehículo asignado'
+              WHEN v.id IS NULL THEN 'Vehículo no disponible'
+              ELSE v.placa
+            END AS placa,
+            rv.ingresos,
+            rv.gasto,
+            rv.ganancias,
+            rv.reservas
+          FROM resumen_vehiculos rv
+          LEFT JOIN vehiculos v ON v.id = rv.vehiculo_id
+          ORDER BY rv.reservas DESC, rv.ganancias DESC, placa ASC
         `, rangeParams),
         pool.query(`
           SELECT
@@ -160,7 +190,7 @@ const getDashboardData = async (req: any, res: any) => {
       mantenimientoVehiculos: mantenimientoVehiculosRes.rows,
       ingresosVsGastos: mensualRes.rows,
       // Destacados del período
-      vehiculoMasUsado: vehiculosRes.rows.find((v: any) => n(v.reservas) > 0) || null,
+      vehiculoMasUsado: vehiculosRes.rows.find((v: any) => v.vehiculo_id !== null && n(v.reservas) > 0) || null,
       vehiculoMayorGasto: mantenimientoVehiculosRes.rows[0] || null,
       rango: hasRange ? { desde, hasta } : null,
     });

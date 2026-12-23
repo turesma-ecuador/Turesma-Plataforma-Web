@@ -7,7 +7,7 @@ import { useAdminGuard } from "../../../lib/use-admin-guard";
 import { getAuthHeaders, handleUnauthorized } from "../../../lib/session";
 import { useAutoRefresh } from "../../../lib/use-auto-refresh";
 import {
-  BarChart, Bar, PieChart, Pie, Cell, LabelList, XAxis, YAxis, CartesianGrid, Tooltip,
+  BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip,
   Legend, ResponsiveContainer,
 } from "recharts";
 import {
@@ -55,9 +55,16 @@ type DashData = {
   };
   reservaEstados: { estado: string; total: number }[];
   mensual: { mes: string; ingresos: number; gastos: number; ganancias: number; reservas: number }[];
-  vehiculos: { placa: string; modelo: string; ingresos: number; reservas: number; pasajeros: number }[];
+  vehiculos: {
+    vehiculo_id: number | null;
+    placa: string;
+    reservas: number;
+    ingresos: number;
+    gasto: number;
+    ganancias: number;
+  }[];
   mantenimientoVehiculos: { placa: string; modelo: string; gasto: number; servicios: number }[];
-  vehiculoMasUsado: { placa: string; modelo: string; reservas: number; ingresos: number } | null;
+  vehiculoMasUsado: { vehiculo_id: number; placa: string; reservas: number } | null;
   vehiculoMayorGasto: { placa: string; modelo: string; gasto: number; servicios: number } | null;
 };
 
@@ -71,8 +78,11 @@ type MensualChartPoint = {
 
 type VehiculoUsoChartPoint = {
   name: string;
+  placa: string;
   Reservas: number;
-  "Cobrado neto": number;
+  Ingresos: number;
+  Mantenimiento: number;
+  "Ganancia neta": number;
 };
 
 type FiltroFecha = "todo" | "hoy" | "mes" | "rango";
@@ -125,7 +135,7 @@ const MonthlyFinanceTooltip = ({
   );
 };
 
-const VehicleUsageTooltip = ({
+const VehicleFinanceTooltip = ({
   active,
   payload,
 }: {
@@ -137,9 +147,11 @@ const VehicleUsageTooltip = ({
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-lg">
-      <p className="mb-1 text-xs font-black text-slate-700">{point.name}</p>
-      <p className="text-xs font-bold text-blue-700">Reservas: {point.Reservas}</p>
-      <p className="text-xs font-bold text-emerald-700">Cobrado neto: {fmt(point["Cobrado neto"])}</p>
+      <p className="mb-1 text-xs font-black text-slate-700">{point.placa}</p>
+      <p className="text-xs font-bold text-blue-700">Reservas no canceladas: {point.Reservas.toLocaleString("es-EC")}</p>
+      <p className="text-xs font-bold text-slate-600">Cobros asociados: {fmt(point.Ingresos)}</p>
+      <p className="text-xs font-bold text-red-600">Mantenimiento: {fmt(point.Mantenimiento)}</p>
+      <p className="text-xs font-black text-emerald-700">Ganancia neta: {fmt(point["Ganancia neta"])}</p>
     </div>
   );
 };
@@ -235,13 +247,15 @@ export const AnalyticsDashboard = () => {
   const totalReservasPorEstado = pieData.reduce((total, estado) => total + estado.value, 0);
 
   const vehiculosBar: VehiculoUsoChartPoint[] = vehiculos
-    .filter((v) => Number(v.reservas) > 0)
-    .sort((a, b) => Number(b.reservas) - Number(a.reservas))
     .map((v) => ({
-      name: v.placa,
+      name: `${v.placa} · ${Number(v.reservas).toLocaleString("es-EC")} reservas`,
+      placa: v.placa,
       Reservas: Number(v.reservas),
-      "Cobrado neto": Number(v.ingresos),
-    }));
+      Ingresos: Number(v.ingresos),
+      Mantenimiento: Number(v.gasto),
+      "Ganancia neta": Number(v.ganancias),
+    }))
+    .sort((a, b) => b["Ganancia neta"] - a["Ganancia neta"]);
 
   const mantenimientoBar = (mantenimientoVehiculos || []).map((m) => ({
     name: `${m.placa} · ${m.servicios} serv.`,
@@ -317,7 +331,7 @@ export const AnalyticsDashboard = () => {
               <p className="text-lg font-black text-slate-800 truncate">{vehiculoMasUsado.placa}
                 <span className="text-xs font-bold text-slate-400 ml-2">{Number(vehiculoMasUsado.reservas)} reservas</span>
               </p>
-            ) : <p className="text-sm font-bold text-slate-300 italic">Sin datos en el período</p>}
+            ) : <p className="text-sm font-bold text-slate-300 italic">Sin reservas asignadas a vehículos</p>}
           </div>
         </div>
         <div className="bg-gradient-to-br from-red-50 to-white border border-red-100 rounded-2xl p-4 flex items-center gap-4">
@@ -463,25 +477,43 @@ export const AnalyticsDashboard = () => {
         </ChartCard>
       </div>
 
-      {/* ── FILA 2: Cobrado por vehículo | Mantenimiento ─────────── */}
+      {/* ── FILA 2: Ganancia neta por vehículo | Mantenimiento ───── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <ChartCard title="Reservas por vehículo" description="Reservas no canceladas, ordenadas por cantidad; el cobro neto está en el detalle.">
+        <ChartCard
+          title="Ganancia neta por vehículo"
+          description="Cobros asociados menos mantenimiento registrado. El total del gráfico coincide con Ganancias; el conteo excluye reservas canceladas."
+        >
           {vehiculosBar.length === 0 ? (
-            <div className="flex h-52 items-center justify-center text-xs text-slate-300 font-bold">Sin reservas por vehículo</div>
+            <div className="flex h-52 items-center justify-center text-xs text-slate-300 font-bold">Sin ingresos ni gastos por vehículo</div>
           ) : (
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={vehiculosBar} layout="vertical" margin={{ top: 0, right: 32, left: 10, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
-                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
-                <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fontWeight: 700 }} width={80} />
-                <Tooltip content={({ active, payload }) => (
-                  <VehicleUsageTooltip active={active} payload={payload} />
-                )} />
-                <Bar dataKey="Reservas" fill="#2563EB" radius={[0, 4, 4, 0]}>
-                  <LabelList dataKey="Reservas" position="right" fill="#334155" fontSize={10} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+            <>
+              <div className={`mb-3 flex items-center justify-between rounded-lg px-3 py-2 ${
+                kpi.ganancias >= 0 ? "bg-emerald-50" : "bg-red-50"
+              }`}>
+                <span className={`text-[11px] font-bold ${kpi.ganancias >= 0 ? "text-emerald-800" : "text-red-800"}`}>
+                  Ganancia neta total del período
+                </span>
+                <span className={`text-sm font-black ${kpi.ganancias >= 0 ? "text-emerald-800" : "text-red-800"}`}>
+                  {fmt(kpi.ganancias)}
+                </span>
+              </div>
+              <ResponsiveContainer width="100%" height={Math.max(220, vehiculosBar.length * 34 + 32)}>
+                <BarChart data={vehiculosBar} layout="vertical" margin={{ top: 0, right: 24, left: 10, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
+                  <XAxis type="number" tickFormatter={fmtAxis} tick={{ fontSize: 10 }} />
+                  <YAxis type="category" dataKey="name" tick={{ fontSize: 9, fontWeight: 700 }} width={188} />
+                  <Tooltip content={<VehicleFinanceTooltip />} />
+                  <Bar dataKey="Ganancia neta" radius={[0, 4, 4, 0]}>
+                    {vehiculosBar.map((vehicle, index) => (
+                      <Cell
+                        key={`${vehicle.name}-${index}`}
+                        fill={vehicle["Ganancia neta"] < 0 ? "#DC2626" : "#059669"}
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </>
           )}
         </ChartCard>
 
