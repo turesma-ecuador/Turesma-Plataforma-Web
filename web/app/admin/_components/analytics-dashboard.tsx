@@ -7,7 +7,7 @@ import { useAdminGuard } from "../../../lib/use-admin-guard";
 import { getAuthHeaders, handleUnauthorized } from "../../../lib/session";
 import { useAutoRefresh } from "../../../lib/use-auto-refresh";
 import {
-  BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip,
+  BarChart, Bar, PieChart, Pie, Cell, LabelList, XAxis, YAxis, CartesianGrid, Tooltip,
   Legend, ResponsiveContainer,
 } from "recharts";
 import {
@@ -69,6 +69,12 @@ type MensualChartPoint = {
   Reservas: number;
 };
 
+type VehiculoUsoChartPoint = {
+  name: string;
+  Reservas: number;
+  "Cobrado neto": number;
+};
+
 type FiltroFecha = "todo" | "hoy" | "mes" | "rango";
 
 const hoyISO = () => new Date().toISOString().slice(0, 10);
@@ -115,6 +121,25 @@ const MonthlyFinanceTooltip = ({
       <p className="text-xs font-bold text-blue-700">Cobrado neto: {fmt(point["Cobrado neto"])}</p>
       <p className="text-xs font-bold text-emerald-700">Resultado tras mantenimiento: {fmt(point["Resultado tras mantenimiento"])}</p>
       <p className="text-xs font-bold text-red-600">Mantenimiento: {fmt(point.Mantenimiento)}</p>
+    </div>
+  );
+};
+
+const VehicleUsageTooltip = ({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: ReadonlyArray<{ payload?: VehiculoUsoChartPoint }>;
+}) => {
+  const point = payload?.[0]?.payload;
+  if (!active || !point) return null;
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-lg">
+      <p className="mb-1 text-xs font-black text-slate-700">{point.name}</p>
+      <p className="text-xs font-bold text-blue-700">Reservas: {point.Reservas}</p>
+      <p className="text-xs font-bold text-emerald-700">Cobrado neto: {fmt(point["Cobrado neto"])}</p>
     </div>
   );
 };
@@ -209,10 +234,12 @@ export const AnalyticsDashboard = () => {
   }));
   const totalReservasPorEstado = pieData.reduce((total, estado) => total + estado.value, 0);
 
-  const vehiculosBar = [...vehiculos]
-    .sort((a, b) => Number(b.ingresos) - Number(a.ingresos))
+  const vehiculosBar: VehiculoUsoChartPoint[] = vehiculos
+    .filter((v) => Number(v.reservas) > 0)
+    .sort((a, b) => Number(b.reservas) - Number(a.reservas))
     .map((v) => ({
-      name: `${v.placa} · ${v.reservas} res.`,
+      name: v.placa,
+      Reservas: Number(v.reservas),
       "Cobrado neto": Number(v.ingresos),
     }));
 
@@ -285,10 +312,10 @@ export const AnalyticsDashboard = () => {
         <div className="bg-gradient-to-br from-blue-50 to-white border border-blue-100 rounded-2xl p-4 flex items-center gap-4">
           <div className="bg-blue-500/10 p-3 rounded-xl"><Car size={22} className="text-blue-600" /></div>
           <div className="min-w-0">
-            <p className="text-[10px] font-black uppercase tracking-widest text-blue-400">Vehículo más utilizado</p>
+            <p className="text-[10px] font-black uppercase tracking-widest text-blue-400">Vehículo con más reservas</p>
             {vehiculoMasUsado ? (
               <p className="text-lg font-black text-slate-800 truncate">{vehiculoMasUsado.placa}
-                <span className="text-xs font-bold text-slate-400 ml-2">{Number(vehiculoMasUsado.reservas)} viajes</span>
+                <span className="text-xs font-bold text-slate-400 ml-2">{Number(vehiculoMasUsado.reservas)} reservas</span>
               </p>
             ) : <p className="text-sm font-bold text-slate-300 italic">Sin datos en el período</p>}
           </div>
@@ -438,17 +465,21 @@ export const AnalyticsDashboard = () => {
 
       {/* ── FILA 2: Cobrado por vehículo | Mantenimiento ─────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <ChartCard title="Cobrado neto por vehículo" description="Hasta 8 vehículos más utilizados, ordenados por cobro; reservas junto a la placa.">
+        <ChartCard title="Reservas por vehículo" description="Reservas no canceladas, ordenadas por cantidad; el cobro neto está en el detalle.">
           {vehiculosBar.length === 0 ? (
-            <div className="flex h-52 items-center justify-center text-xs text-slate-300 font-bold">Sin vehículos</div>
+            <div className="flex h-52 items-center justify-center text-xs text-slate-300 font-bold">Sin reservas por vehículo</div>
           ) : (
             <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={vehiculosBar} layout="vertical" margin={{ top: 0, right: 20, left: 10, bottom: 0 }}>
+              <BarChart data={vehiculosBar} layout="vertical" margin={{ top: 0, right: 32, left: 10, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
-                <XAxis type="number" tick={{ fontSize: 10 }} tickFormatter={fmtAxis} />
-                <YAxis type="category" dataKey="name" tick={{ fontSize: 9, fontWeight: 700 }} width={112} />
-                <Tooltip formatter={(v: unknown) => fmt(Number(v))} />
-                <Bar dataKey="Cobrado neto" fill="#2563EB" radius={[0, 4, 4, 0]} />
+                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
+                <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fontWeight: 700 }} width={80} />
+                <Tooltip content={({ active, payload }) => (
+                  <VehicleUsageTooltip active={active} payload={payload} />
+                )} />
+                <Bar dataKey="Reservas" fill="#2563EB" radius={[0, 4, 4, 0]}>
+                  <LabelList dataKey="Reservas" position="right" fill="#334155" fontSize={10} />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           )}
@@ -471,23 +502,25 @@ export const AnalyticsDashboard = () => {
         </ChartCard>
       </div>
 
-      {/* ── FILA 3: Volumen de reservas ──────────────────────────── */}
-      <div className="grid grid-cols-1">
-        <ChartCard title="Reservas por mes">
-          {mensualChart.length === 0 ? (
-            <div className="flex h-52 items-center justify-center text-xs text-slate-300 font-bold">Sin datos</div>
-          ) : (
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={mensualChart} margin={{ top: 4, right: 20, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="mes" interval={compactCharts ? "preserveStartEnd" : 0} minTickGap={compactCharts ? 24 : 12} tick={{ fontSize: compactCharts ? 9 : 10, fontWeight: 700 }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
-                <Tooltip formatter={(v: unknown) => Number(v ?? 0).toLocaleString("es-EC")} />
-                <Bar dataKey="Reservas" fill="#2563EB" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
+      {/* ── RESUMEN POR ESTADO ───────────────────────────────────── */}
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100">
+          <p className="text-[13px] font-black text-slate-700 tracking-tight">Resumen por estado de reserva</p>
+        </div>
+        <div className="grid grid-cols-2 gap-px bg-slate-100 sm:grid-cols-5">
+          {[
+            { label: "Pendientes", value: kpi.pendientes, color: "text-amber-600 bg-amber-50" },
+            { label: "Confirmadas", value: kpi.confirmadas, color: "text-blue-600 bg-blue-50" },
+            { label: "En curso", value: kpi.en_curso, color: "text-purple-600 bg-purple-50" },
+            { label: "Finalizadas", value: kpi.finalizadas, color: "text-emerald-600 bg-emerald-50" },
+            { label: "Canceladas", value: kpi.canceladas, color: "text-red-600 bg-red-50" },
+          ].map((estado) => (
+            <div key={estado.label} className={`flex min-w-0 flex-col items-center justify-center gap-1 px-2 py-4 text-center sm:py-6 ${estado.color}`}>
+              <p className="text-2xl font-black sm:text-3xl">{estado.value}</p>
+              <p className="max-w-full break-words text-[9px] font-black uppercase leading-tight tracking-[0.06em] opacity-70 sm:text-[10px] sm:tracking-widest">{estado.label}</p>
+            </div>
+          ))}
+        </div>
       </div>
 
     </div>
