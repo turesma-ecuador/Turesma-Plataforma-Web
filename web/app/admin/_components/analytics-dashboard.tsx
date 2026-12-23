@@ -55,14 +55,7 @@ type DashData = {
   };
   reservaEstados: { estado: string; total: number }[];
   mensual: { mes: string; ingresos: number; gastos: number; ganancias: number; reservas: number }[];
-  vehiculos: {
-    vehiculo_id: number | null;
-    placa: string;
-    reservas: number;
-    ingresos: number;
-    gasto: number;
-    ganancias: number;
-  }[];
+  vehiculos: { vehiculo_id: number; placa: string; reservas: number }[];
   mantenimientoVehiculos: { placa: string; modelo: string; gasto: number; servicios: number }[];
   vehiculoMasUsado: { vehiculo_id: number; placa: string; reservas: number } | null;
   vehiculoMayorGasto: { placa: string; modelo: string; gasto: number; servicios: number } | null;
@@ -74,15 +67,6 @@ type MensualChartPoint = {
   "Resultado tras mantenimiento": number;
   Mantenimiento: number;
   Reservas: number;
-};
-
-type VehiculoUsoChartPoint = {
-  name: string;
-  placa: string;
-  Reservas: number;
-  Ingresos: number;
-  Mantenimiento: number;
-  "Ganancia neta": number;
 };
 
 type FiltroFecha = "todo" | "hoy" | "mes" | "rango";
@@ -131,27 +115,6 @@ const MonthlyFinanceTooltip = ({
       <p className="text-xs font-bold text-blue-700">Cobrado neto: {fmt(point["Cobrado neto"])}</p>
       <p className="text-xs font-bold text-emerald-700">Resultado tras mantenimiento: {fmt(point["Resultado tras mantenimiento"])}</p>
       <p className="text-xs font-bold text-red-600">Mantenimiento: {fmt(point.Mantenimiento)}</p>
-    </div>
-  );
-};
-
-const VehicleFinanceTooltip = ({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: ReadonlyArray<{ payload?: VehiculoUsoChartPoint }>;
-}) => {
-  const point = payload?.[0]?.payload;
-  if (!active || !point) return null;
-
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-lg">
-      <p className="mb-1 text-xs font-black text-slate-700">{point.placa}</p>
-      <p className="text-xs font-bold text-blue-700">Reservas no canceladas: {point.Reservas.toLocaleString("es-EC")}</p>
-      <p className="text-xs font-bold text-slate-600">Cobros asociados: {fmt(point.Ingresos)}</p>
-      <p className="text-xs font-bold text-red-600">Mantenimiento: {fmt(point.Mantenimiento)}</p>
-      <p className="text-xs font-black text-emerald-700">Ganancia neta: {fmt(point["Ganancia neta"])}</p>
     </div>
   );
 };
@@ -238,7 +201,7 @@ export const AnalyticsDashboard = () => {
     );
   }
 
-  const { kpi, reservaEstados, mensual, vehiculos, mantenimientoVehiculos, vehiculoMasUsado, vehiculoMayorGasto } = data;
+  const { kpi, reservaEstados, mensual, mantenimientoVehiculos, vehiculoMasUsado, vehiculoMayorGasto } = data;
 
   const pieData = reservaEstados.map((r) => ({
     name: ESTADO_LABEL[r.estado] ?? r.estado,
@@ -246,18 +209,9 @@ export const AnalyticsDashboard = () => {
   }));
   const totalReservasPorEstado = pieData.reduce((total, estado) => total + estado.value, 0);
 
-  const vehiculosBar: VehiculoUsoChartPoint[] = vehiculos
-    .filter((v) => Number(v.reservas) > 0)
-    .map((v) => ({
-      name: v.placa,
-      placa: v.placa,
-      Reservas: Number(v.reservas),
-      Ingresos: Number(v.ingresos),
-      Mantenimiento: Number(v.gasto),
-      "Ganancia neta": Number(v.ganancias),
-    }))
-    .sort((a, b) => b.Reservas - a.Reservas);
-  const netoVehiculosAsignados = vehiculosBar.reduce((total, vehicle) => total + vehicle["Ganancia neta"], 0);
+  const vehiculoMasReservadoBar = vehiculoMasUsado
+    ? [{ name: vehiculoMasUsado.placa, Reservas: Number(vehiculoMasUsado.reservas) }]
+    : [];
 
   const mantenimientoBar = (mantenimientoVehiculos || []).map((m) => ({
     name: `${m.placa} · ${m.servicios} serv.`,
@@ -482,30 +436,20 @@ export const AnalyticsDashboard = () => {
       {/* ── FILA 2: Reservas por vehículo | Mantenimiento ────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <ChartCard
-          title="Reservas por vehículo"
-          description="Solo reservas no canceladas con vehículo actualmente asignado. El neto mostrado es el subtotal de estos vehículos."
+          title="Vehículo más reservado"
+          description="Vehículo asignado actualmente con más reservas no canceladas en el período."
         >
-          <div className={`mb-3 flex items-center justify-between rounded-lg px-3 py-2 ${
-            netoVehiculosAsignados >= 0 ? "bg-emerald-50" : "bg-red-50"
-          }`}>
-            <span className={`text-[11px] font-bold ${netoVehiculosAsignados >= 0 ? "text-emerald-800" : "text-red-800"}`}>
-              Neto de vehículos asignados
-            </span>
-            <span className={`text-sm font-black ${netoVehiculosAsignados >= 0 ? "text-emerald-800" : "text-red-800"}`}>
-              {fmt(netoVehiculosAsignados)}
-            </span>
-          </div>
-          {vehiculosBar.length === 0 ? (
+          {vehiculoMasReservadoBar.length === 0 ? (
             <div className="flex h-52 items-center justify-center text-xs text-slate-300 font-bold">
               Sin reservas no canceladas con vehículo asignado
             </div>
           ) : (
-            <ResponsiveContainer width="100%" height={Math.max(220, vehiculosBar.length * 34 + 32)}>
-              <BarChart data={vehiculosBar} layout="vertical" margin={{ top: 0, right: 24, left: 10, bottom: 0 }}>
+            <ResponsiveContainer width="100%" height={220}>
+              <BarChart data={vehiculoMasReservadoBar} layout="vertical" margin={{ top: 0, right: 24, left: 10, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
                 <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
                 <YAxis type="category" dataKey="name" tick={{ fontSize: 9, fontWeight: 700 }} width={132} />
-                <Tooltip content={<VehicleFinanceTooltip />} />
+                <Tooltip formatter={(value: unknown) => `${Number(value ?? 0).toLocaleString("es-EC")} reservas`} />
                 <Bar dataKey="Reservas" fill="#2563EB" radius={[0, 4, 4, 0]}>
                   <LabelList dataKey="Reservas" position="right" fill="#334155" fontSize={10} />
                 </Bar>

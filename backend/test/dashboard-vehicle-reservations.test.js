@@ -15,8 +15,7 @@ test("agrupa reservas no canceladas solo para vehículos actualmente asignados",
   const queries = [];
   let responseBody;
   const vehicleRows = [
-    { vehiculo_id: 17, placa: "GSK-2228", ingresos: "1300", gasto: "100", ganancias: "1200", reservas: 6 },
-    { vehiculo_id: 23, placa: "MAA-3716", ingresos: "700", gasto: "400", ganancias: "300", reservas: 5 },
+    { vehiculo_id: 17, placa: "GSK-2228", reservas: 6 },
   ];
 
   pool.query = async (query) => {
@@ -38,7 +37,7 @@ test("agrupa reservas no canceladas solo para vehículos actualmente asignados",
       };
     }
     if (sql.includes("SELECT estado, COUNT(*)::int AS total")) return { rows: [] };
-    if (sql.includes("WITH reservas_por_vehiculo AS")) {
+    if (sql.includes("JOIN vehiculos v ON v.id = r.vehiculo_id") && sql.includes("LIMIT 1")) {
       return { rows: vehicleRows };
     }
     if (sql.includes("FROM vehiculos v JOIN mantenimiento_vehiculos m")) return { rows: [] };
@@ -69,19 +68,14 @@ test("agrupa reservas no canceladas solo para vehículos actualmente asignados",
   }
 
   const vehicleQuery = queries.find((query) =>
-    query.includes("WITH reservas_por_vehiculo AS")
+    query.includes("JOIN vehiculos v ON v.id = r.vehiculo_id") && query.includes("LIMIT 1")
   );
-  assert.match(vehicleQuery, /COUNT\(\*\) FILTER \(WHERE r\.estado <> 'cancelada'\)/);
+  assert.match(vehicleQuery, /COUNT\(\*\)::int AS reservas/);
+  assert.match(vehicleQuery, /r\.estado <> 'cancelada'/);
   assert.match(vehicleQuery, /GROUP BY r\.vehiculo_id/);
-  assert.match(vehicleQuery, /LEFT JOIN mantenimiento_por_vehiculo/);
-  assert.match(vehicleQuery, /UNION ALL/);
-  assert.match(vehicleQuery, /WHERE NOT EXISTS/);
-  assert.match(vehicleQuery, /JOIN vehiculos v ON v\.id = rv\.vehiculo_id\s+WHERE rv\.reservas > 0/);
-  assert.doesNotMatch(vehicleQuery, /FULL OUTER JOIN|IS NOT DISTINCT FROM/);
-  assert.doesNotMatch(vehicleQuery, /v\.activo = true|LIMIT 8|BETWEEN|Sin vehículo asignado/);
-  assert.equal(responseBody.vehiculos.length, 2);
+  assert.match(vehicleQuery, /ORDER BY reservas DESC, v\.placa ASC\s+LIMIT 1/);
+  assert.doesNotMatch(vehicleQuery, /monto_pagado|mantenimiento_vehiculos|ingresos|gasto|ganancias|activo = true/);
+  assert.equal(responseBody.vehiculos.length, 1);
   assert.equal(responseBody.vehiculoMasUsado.placa, "GSK-2228");
-  assert.ok(responseBody.vehiculos.every((vehicle) => vehicle.vehiculo_id !== null));
-  assert.equal(responseBody.vehiculos.reduce((total, vehicle) => total + Number(vehicle.ganancias), 0), 1500);
-  assert.notEqual(responseBody.vehiculos.reduce((total, vehicle) => total + Number(vehicle.ganancias), 0), responseBody.kpi.ganancias);
+  assert.deepEqual(responseBody.vehiculoMasUsado, { vehiculo_id: 17, placa: "GSK-2228", reservas: 6 });
 });
