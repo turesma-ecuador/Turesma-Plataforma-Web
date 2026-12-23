@@ -10,12 +10,11 @@ process.env.DB_PORT = process.env.DB_PORT || "5432";
 const pool = require("../dist/config/db");
 const { getDashboardData } = require("../dist/controllers/admin/dashboard.admin.controller");
 
-test("agrupa todas las reservas no canceladas por vehículo e incluye las no asignadas", async () => {
+test("agrupa reservas no canceladas solo para vehículos actualmente asignados", async () => {
   const originalQuery = pool.query;
   const queries = [];
   let responseBody;
   const vehicleRows = [
-    { vehiculo_id: null, placa: "Sin vehículo asignado", ingresos: "1000", gasto: "0", ganancias: "1000", reservas: 8 },
     { vehiculo_id: 17, placa: "GSK-2228", ingresos: "1300", gasto: "100", ganancias: "1200", reservas: 6 },
     { vehiculo_id: 23, placa: "MAA-3716", ingresos: "700", gasto: "400", ganancias: "300", reservas: 5 },
   ];
@@ -77,12 +76,12 @@ test("agrupa todas las reservas no canceladas por vehículo e incluye las no asi
   assert.match(vehicleQuery, /LEFT JOIN mantenimiento_por_vehiculo/);
   assert.match(vehicleQuery, /UNION ALL/);
   assert.match(vehicleQuery, /WHERE NOT EXISTS/);
+  assert.match(vehicleQuery, /JOIN vehiculos v ON v\.id = rv\.vehiculo_id\s+WHERE rv\.reservas > 0/);
   assert.doesNotMatch(vehicleQuery, /FULL OUTER JOIN|IS NOT DISTINCT FROM/);
-  assert.doesNotMatch(vehicleQuery, /v\.activo = true|LIMIT 8|BETWEEN/);
-  assert.equal(responseBody.vehiculos.length, 3);
+  assert.doesNotMatch(vehicleQuery, /v\.activo = true|LIMIT 8|BETWEEN|Sin vehículo asignado/);
+  assert.equal(responseBody.vehiculos.length, 2);
   assert.equal(responseBody.vehiculoMasUsado.placa, "GSK-2228");
-  assert.ok(responseBody.vehiculos.some((vehicle) => vehicle.vehiculo_id === null));
-  assert.equal(responseBody.vehiculos.reduce((total, vehicle) => total + Number(vehicle.ingresos), 0), responseBody.kpi.ingresos);
-  assert.equal(responseBody.vehiculos.reduce((total, vehicle) => total + Number(vehicle.gasto), 0), responseBody.kpi.gastos);
-  assert.equal(responseBody.vehiculos.reduce((total, vehicle) => total + Number(vehicle.ganancias), 0), responseBody.kpi.ganancias);
+  assert.ok(responseBody.vehiculos.every((vehicle) => vehicle.vehiculo_id !== null));
+  assert.equal(responseBody.vehiculos.reduce((total, vehicle) => total + Number(vehicle.ganancias), 0), 1500);
+  assert.notEqual(responseBody.vehiculos.reduce((total, vehicle) => total + Number(vehicle.ganancias), 0), responseBody.kpi.ganancias);
 });

@@ -257,6 +257,7 @@ export const AnalyticsDashboard = () => {
       "Ganancia neta": Number(v.ganancias),
     }))
     .sort((a, b) => b.Reservas - a.Reservas);
+  const netoVehiculosAsignados = vehiculosBar.reduce((total, vehicle) => total + vehicle["Ganancia neta"], 0);
 
   const mantenimientoBar = (mantenimientoVehiculos || []).map((m) => ({
     name: `${m.placa} · ${m.servicios} serv.`,
@@ -482,21 +483,21 @@ export const AnalyticsDashboard = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <ChartCard
           title="Reservas por vehículo"
-          description="Barras: reservas no canceladas por asignación actual. El detalle financiero y el neto total siguen el criterio del KPI."
+          description="Solo reservas no canceladas con vehículo actualmente asignado. El neto mostrado es el subtotal de estos vehículos."
         >
           <div className={`mb-3 flex items-center justify-between rounded-lg px-3 py-2 ${
-            kpi.ganancias >= 0 ? "bg-emerald-50" : "bg-red-50"
+            netoVehiculosAsignados >= 0 ? "bg-emerald-50" : "bg-red-50"
           }`}>
-            <span className={`text-[11px] font-bold ${kpi.ganancias >= 0 ? "text-emerald-800" : "text-red-800"}`}>
-              Ganancia neta total del período
+            <span className={`text-[11px] font-bold ${netoVehiculosAsignados >= 0 ? "text-emerald-800" : "text-red-800"}`}>
+              Neto de vehículos asignados
             </span>
-            <span className={`text-sm font-black ${kpi.ganancias >= 0 ? "text-emerald-800" : "text-red-800"}`}>
-              {fmt(kpi.ganancias)}
+            <span className={`text-sm font-black ${netoVehiculosAsignados >= 0 ? "text-emerald-800" : "text-red-800"}`}>
+              {fmt(netoVehiculosAsignados)}
             </span>
           </div>
           {vehiculosBar.length === 0 ? (
             <div className="flex h-52 items-center justify-center text-xs text-slate-300 font-bold">
-              Sin reservas no canceladas en el período
+              Sin reservas no canceladas con vehículo asignado
             </div>
           ) : (
             <ResponsiveContainer width="100%" height={Math.max(220, vehiculosBar.length * 34 + 32)}>

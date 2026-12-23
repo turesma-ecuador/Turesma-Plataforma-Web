@@ -93,17 +93,14 @@ const getDashboardData = async (req: any, res: any) => {
           )
           SELECT
             rv.vehiculo_id,
-            CASE
-              WHEN rv.vehiculo_id IS NULL THEN 'Sin vehículo asignado'
-              WHEN v.id IS NULL THEN 'Vehículo no disponible'
-              ELSE v.placa
-            END AS placa,
+            v.placa AS placa,
             rv.ingresos,
             rv.gasto,
             rv.ganancias,
             rv.reservas
           FROM resumen_vehiculos rv
-          LEFT JOIN vehiculos v ON v.id = rv.vehiculo_id
+          JOIN vehiculos v ON v.id = rv.vehiculo_id
+          WHERE rv.reservas > 0
           ORDER BY rv.reservas DESC, rv.ganancias DESC, placa ASC
         `, rangeParams),
         pool.query(`
