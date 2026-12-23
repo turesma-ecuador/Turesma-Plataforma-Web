@@ -201,7 +201,7 @@ export const AnalyticsDashboard = () => {
     );
   }
 
-  const { kpi, reservaEstados, mensual, mantenimientoVehiculos, vehiculoMasUsado, vehiculoMayorGasto } = data;
+  const { kpi, reservaEstados, mensual, vehiculos, mantenimientoVehiculos, vehiculoMasUsado, vehiculoMayorGasto } = data;
 
   const pieData = reservaEstados.map((r) => ({
     name: ESTADO_LABEL[r.estado] ?? r.estado,
@@ -209,9 +209,9 @@ export const AnalyticsDashboard = () => {
   }));
   const totalReservasPorEstado = pieData.reduce((total, estado) => total + estado.value, 0);
 
-  const vehiculoMasReservadoBar = vehiculoMasUsado
-    ? [{ name: vehiculoMasUsado.placa, Reservas: Number(vehiculoMasUsado.reservas) }]
-    : [];
+  const vehiculosBar = vehiculos
+    .map((vehicle) => ({ name: vehicle.placa, Reservas: Number(vehicle.reservas) }))
+    .sort((a, b) => b.Reservas - a.Reservas);
 
   const mantenimientoBar = (mantenimientoVehiculos || []).map((m) => ({
     name: `${m.placa} · ${m.servicios} serv.`,
@@ -436,16 +436,16 @@ export const AnalyticsDashboard = () => {
       {/* ── FILA 2: Reservas por vehículo | Mantenimiento ────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <ChartCard
-          title="Vehículo más reservado"
-          description="Vehículo asignado actualmente con más reservas no canceladas en el período."
+          title="Reservas por vehículo"
+          description="Todos los vehículos con reservas actualmente asignadas y no canceladas, ordenados por cantidad."
         >
-          {vehiculoMasReservadoBar.length === 0 ? (
+          {vehiculosBar.length === 0 ? (
             <div className="flex h-52 items-center justify-center text-xs text-slate-300 font-bold">
               Sin reservas no canceladas con vehículo asignado
             </div>
           ) : (
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={vehiculoMasReservadoBar} layout="vertical" margin={{ top: 0, right: 24, left: 10, bottom: 0 }}>
+            <ResponsiveContainer width="100%" height={Math.max(220, vehiculosBar.length * 34 + 32)}>
+              <BarChart data={vehiculosBar} layout="vertical" margin={{ top: 0, right: 24, left: 10, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
                 <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
                 <YAxis type="category" dataKey="name" tick={{ fontSize: 9, fontWeight: 700 }} width={132} />

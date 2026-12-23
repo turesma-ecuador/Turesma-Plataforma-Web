@@ -59,7 +59,6 @@ const getDashboardData = async (req: any, res: any) => {
           WHERE r.estado <> 'cancelada' ${rangeClause("r.fecha_reserva")}
           GROUP BY r.vehiculo_id, v.id, v.placa
           ORDER BY reservas DESC, v.placa ASC
-          LIMIT 1
         `, rangeParams),
         pool.query(`
           SELECT
