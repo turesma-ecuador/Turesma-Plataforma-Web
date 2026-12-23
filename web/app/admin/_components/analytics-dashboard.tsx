@@ -7,8 +7,7 @@ import { useAdminGuard } from "../../../lib/use-admin-guard";
 import { getAuthHeaders, handleUnauthorized } from "../../../lib/session";
 import { useAutoRefresh } from "../../../lib/use-auto-refresh";
 import {
-  LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
+  BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip,
   Legend, ResponsiveContainer,
 } from "recharts";
 import {
@@ -62,6 +61,14 @@ type DashData = {
   vehiculoMayorGasto: { placa: string; modelo: string; gasto: number; servicios: number } | null;
 };
 
+type MensualChartPoint = {
+  mes: string;
+  "Cobrado neto": number;
+  "Resultado tras mantenimiento": number;
+  Mantenimiento: number;
+  Reservas: number;
+};
+
 type FiltroFecha = "todo" | "hoy" | "mes" | "rango";
 
 const hoyISO = () => new Date().toISOString().slice(0, 10);
@@ -89,6 +96,28 @@ const ChartCard = ({ title, description, children }: { title: string; descriptio
     {children}
   </div>
 );
+
+const MonthlyFinanceTooltip = ({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: ReadonlyArray<{ payload?: MensualChartPoint }>;
+  label?: string | number;
+}) => {
+  const point = payload?.[0]?.payload;
+  if (!active || !point) return null;
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-lg">
+      <p className="mb-1 text-xs font-black text-slate-700">{label}</p>
+      <p className="text-xs font-bold text-blue-700">Cobrado neto: {fmt(point["Cobrado neto"])}</p>
+      <p className="text-xs font-bold text-emerald-700">Resultado tras mantenimiento: {fmt(point["Resultado tras mantenimiento"])}</p>
+      <p className="text-xs font-bold text-red-600">Mantenimiento: {fmt(point.Mantenimiento)}</p>
+    </div>
+  );
+};
 
 export const AnalyticsDashboard = () => {
   const { checkingSession } = useAdminGuard();
@@ -176,35 +205,28 @@ export const AnalyticsDashboard = () => {
 
   const pieData = reservaEstados.map((r) => ({
     name: ESTADO_LABEL[r.estado] ?? r.estado,
-    value: r.total,
+    value: Number(r.total),
   }));
   const totalReservasPorEstado = pieData.reduce((total, estado) => total + estado.value, 0);
 
-  const vehiculosBar = vehiculos.map((v) => ({
-    name: v.placa,
-    "Ingresos": Number(v.ingresos),
-    "Reservas": v.reservas,
-    "Pasajeros": v.pasajeros,
-  }));
+  const vehiculosBar = [...vehiculos]
+    .sort((a, b) => Number(b.ingresos) - Number(a.ingresos))
+    .map((v) => ({
+      name: `${v.placa} · ${v.reservas} res.`,
+      "Cobrado neto": Number(v.ingresos),
+    }));
 
   const mantenimientoBar = (mantenimientoVehiculos || []).map((m) => ({
-    name: m.placa,
-    "Gasto": Number(m.gasto),
-    "Servicios": m.servicios,
+    name: `${m.placa} · ${m.servicios} serv.`,
+    "Gasto de mantenimiento": Number(m.gasto),
   }));
 
-  const mensualChart = mensual.map((m) => ({
+  const mensualChart: MensualChartPoint[] = mensual.map((m) => ({
     mes: formatMonth(m.mes),
-    "Ingresos": Number(m.ingresos),
-    "Ganancia neta": Number(m.ganancias),
+    "Cobrado neto": Number(m.ingresos),
+    "Resultado tras mantenimiento": Number(m.ganancias),
+    "Mantenimiento": Number(m.gastos),
     "Reservas": m.reservas,
-  }));
-
-  const gastosChart = mensual.map((m) => ({
-    mes: formatMonth(m.mes),
-    "Ingresos": Number(m.ingresos),
-    "Gastos": Number(m.gastos),
-    "Ganancia neta": Number(m.ganancias),
   }));
 
   return (
@@ -254,7 +276,7 @@ export const AnalyticsDashboard = () => {
           </div>
         )}
         <span className="sm:ml-auto text-[10px] font-black uppercase tracking-widest text-slate-400">
-          {filtro === "todo" ? "Histórico completo" : filtro === "hoy" ? "Solo hoy" : filtro === "mes" ? "Mes actual" : `${desde} → ${hasta}`}
+          {filtro === "todo" ? "Histórico · gráficas mensuales: últimos 12 meses" : filtro === "hoy" ? "Solo hoy" : filtro === "mes" ? "Mes actual" : `${desde} → ${hasta}`}
         </span>
       </div>
 
@@ -348,22 +370,24 @@ export const AnalyticsDashboard = () => {
         </div>
       </div>
 
-      {/* ── FILA 1: Ingresos & Ganancias | Reservas por Estado ─── */}
+      {/* ── FILA 1: Finanzas mensuales | Reservas por Estado ────── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <ChartCard title="Ingresos y ganancia neta por mes" description="Cobros netos agrupados por fecha de reserva; la ganancia descuenta el mantenimiento registrado.">
+        <ChartCard title="Cobrado neto y resultado por mes" description="Agrupado por fecha de reserva. El resultado descuenta el mantenimiento registrado.">
           {mensualChart.length === 0 ? (
             <div className="flex h-52 items-center justify-center text-xs text-slate-300 font-bold">Sin datos mensuales aún</div>
           ) : (
             <ResponsiveContainer width="100%" height={220}>
-              <LineChart data={mensualChart} margin={{ top: 4, right: 20, left: 0, bottom: 0 }}>
+              <BarChart data={mensualChart} barGap={4} barCategoryGap="18%" margin={{ top: 4, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                 <XAxis dataKey="mes" interval={compactCharts ? "preserveStartEnd" : 0} minTickGap={compactCharts ? 24 : 12} tick={{ fontSize: compactCharts ? 9 : 10, fontWeight: 700 }} />
                 <YAxis tick={{ fontSize: 10 }} tickFormatter={fmtAxis} />
-                <Tooltip formatter={(v: any) => fmt(Number(v))} />
+                <Tooltip content={({ active, payload, label }) => (
+                  <MonthlyFinanceTooltip active={active} payload={payload} label={label} />
+                )} />
                 <Legend iconSize={compactCharts ? 8 : 12} wrapperStyle={{ fontSize: compactCharts ? 9 : 11, fontWeight: 700, width: "100%" }} />
-                <Line type="monotone" dataKey="Ingresos" stroke="#2563EB" strokeWidth={2.5} dot={{ r: 4 }} />
-                <Line type="monotone" dataKey="Ganancia neta" stroke="#16A34A" strokeWidth={2.5} dot={{ r: 4 }} />
-              </LineChart>
+                <Bar dataKey="Cobrado neto" fill="#2563EB" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Resultado tras mantenimiento" fill="#16A34A" radius={[4, 4, 0, 0]} />
+              </BarChart>
             </ResponsiveContainer>
           )}
         </ChartCard>
@@ -388,6 +412,12 @@ export const AnalyticsDashboard = () => {
                       <Cell key={i} fill={COLORS_PIE[i % COLORS_PIE.length]} />
                     ))}
                   </Pie>
+                  <text x="50%" y="47%" textAnchor="middle" dominantBaseline="central" fill="#0f172a" fontSize="20" fontWeight="800">
+                    {totalReservasPorEstado}
+                  </text>
+                  <text x="50%" y="60%" textAnchor="middle" dominantBaseline="central" fill="#64748b" fontSize="9" fontWeight="700">
+                    RESERVAS
+                  </text>
                   <Tooltip />
                 </PieChart>
               </ResponsiveContainer>
@@ -395,9 +425,8 @@ export const AnalyticsDashboard = () => {
                 {pieData.map((estado, i) => (
                   <div key={estado.name} className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600">
                     <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: COLORS_PIE[i % COLORS_PIE.length] }} />
-                    <span>{estado.name}</span>
                     <span className="text-slate-900">
-                      {totalReservasPorEstado > 0 ? `${Math.round((estado.value / totalReservasPorEstado) * 100)}%` : "0%"}
+                      {estado.name} · {estado.value} ({totalReservasPorEstado > 0 ? `${Math.round((estado.value / totalReservasPorEstado) * 100)}%` : "0%"})
                     </span>
                   </div>
                 ))}
@@ -407,50 +436,44 @@ export const AnalyticsDashboard = () => {
         </ChartCard>
       </div>
 
-      {/* ── FILA 2: Ingresos por Vehículo | Ingresos por Conductor ── */}
+      {/* ── FILA 2: Cobrado por vehículo | Mantenimiento ─────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <ChartCard title="Ingresos por Vehículo" description="Montos en USD y cantidad de reservas; cada dato usa su propia escala.">
+        <ChartCard title="Cobrado neto por vehículo" description="Hasta 8 vehículos más utilizados, ordenados por cobro; reservas junto a la placa.">
           {vehiculosBar.length === 0 ? (
             <div className="flex h-52 items-center justify-center text-xs text-slate-300 font-bold">Sin vehículos</div>
           ) : (
             <ResponsiveContainer width="100%" height={220}>
               <BarChart data={vehiculosBar} layout="vertical" margin={{ top: 0, right: 20, left: 10, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
-                <XAxis xAxisId="ingresos" type="number" tick={{ fontSize: 10 }} tickFormatter={fmtAxis} />
-                <XAxis xAxisId="reservas" type="number" orientation="top" allowDecimals={false} tick={{ fontSize: 10 }} />
-                <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fontWeight: 700 }} width={72} />
-                <Tooltip formatter={(v: any, name) => name === "Ingresos" ? fmt(Number(v)) : v} />
-                <Legend iconSize={compactCharts ? 8 : 12} wrapperStyle={{ fontSize: compactCharts ? 9 : 11, fontWeight: 700, width: "100%" }} />
-                <Bar xAxisId="ingresos" dataKey="Ingresos" fill="#2563EB" radius={[0, 4, 4, 0]} />
-                <Bar xAxisId="reservas" dataKey="Reservas" fill="#16A34A" radius={[0, 4, 4, 0]} />
+                <XAxis type="number" tick={{ fontSize: 10 }} tickFormatter={fmtAxis} />
+                <YAxis type="category" dataKey="name" tick={{ fontSize: 9, fontWeight: 700 }} width={112} />
+                <Tooltip formatter={(v: unknown) => fmt(Number(v))} />
+                <Bar dataKey="Cobrado neto" fill="#2563EB" radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}
         </ChartCard>
 
-        <ChartCard title="Gasto de Mantenimiento por Vehículo" description="Solo flota activa; cada barra compara monto en USD o número de servicios.">
+        <ChartCard title="Mantenimiento por vehículo" description="Vehículos con mayor gasto; servicios junto a la placa.">
           {mantenimientoBar.length === 0 ? (
             <div className="flex h-52 items-center justify-center text-xs text-slate-300 font-bold">Sin gastos de mantenimiento</div>
           ) : (
             <ResponsiveContainer width="100%" height={220}>
               <BarChart data={mantenimientoBar} layout="vertical" margin={{ top: 0, right: 20, left: 10, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
-                <XAxis xAxisId="gasto" type="number" tick={{ fontSize: 10 }} tickFormatter={fmtAxis} />
-                <XAxis xAxisId="servicios" type="number" orientation="top" allowDecimals={false} tick={{ fontSize: 10 }} />
-                <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fontWeight: 700 }} width={72} />
-                <Tooltip formatter={(v: any, name) => name === "Gasto" ? fmt(Number(v)) : v} />
-                <Legend iconSize={compactCharts ? 8 : 12} wrapperStyle={{ fontSize: compactCharts ? 9 : 11, fontWeight: 700, width: "100%" }} />
-                <Bar xAxisId="gasto" dataKey="Gasto" fill="#DC2626" radius={[0, 4, 4, 0]} />
-                <Bar xAxisId="servicios" dataKey="Servicios" fill="#D97706" radius={[0, 4, 4, 0]} />
+                <XAxis type="number" tick={{ fontSize: 10 }} tickFormatter={fmtAxis} />
+                <YAxis type="category" dataKey="name" tick={{ fontSize: 9, fontWeight: 700 }} width={112} />
+                <Tooltip formatter={(v: unknown) => fmt(Number(v))} />
+                <Bar dataKey="Gasto de mantenimiento" fill="#DC2626" radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}
         </ChartCard>
       </div>
 
-      {/* ── FILA 3: Reservas Mensuales | Ingresos vs Gastos ─────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <ChartCard title="Volumen de Reservas por Mes">
+      {/* ── FILA 3: Volumen de reservas ──────────────────────────── */}
+      <div className="grid grid-cols-1">
+        <ChartCard title="Reservas por mes">
           {mensualChart.length === 0 ? (
             <div className="flex h-52 items-center justify-center text-xs text-slate-300 font-bold">Sin datos</div>
           ) : (
@@ -458,70 +481,13 @@ export const AnalyticsDashboard = () => {
               <BarChart data={mensualChart} margin={{ top: 4, right: 20, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                 <XAxis dataKey="mes" interval={compactCharts ? "preserveStartEnd" : 0} minTickGap={compactCharts ? 24 : 12} tick={{ fontSize: compactCharts ? 9 : 10, fontWeight: 700 }} />
-                <YAxis yAxisId="left" tick={{ fontSize: 10 }} />
-                <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 10 }} tickFormatter={fmtAxis} />
-                <Tooltip formatter={(v: any, name) => name === "Ingresos" ? fmt(Number(v)) : v} />
-                <Legend iconSize={compactCharts ? 8 : 12} wrapperStyle={{ fontSize: compactCharts ? 9 : 11, fontWeight: 700, width: "100%" }} />
-                <Bar yAxisId="left" dataKey="Reservas" fill="#2563EB" radius={[4, 4, 0, 0]} />
-                <Line yAxisId="right" type="monotone" dataKey="Ingresos" stroke="#E31E24" strokeWidth={2.5} dot={{ r: 3 }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+                <Tooltip formatter={(v: unknown) => Number(v ?? 0).toLocaleString("es-EC")} />
+                <Bar dataKey="Reservas" fill="#2563EB" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}
         </ChartCard>
-
-        <ChartCard title="Ingresos vs Gastos" description="Ganancia neta = ingresos menos mantenimiento reconocido en el mismo período.">
-          {gastosChart.length === 0 ? (
-            <div className="flex h-52 items-center justify-center text-xs text-slate-300 font-bold">Sin datos de gastos</div>
-          ) : (
-            <ResponsiveContainer width="100%" height={220}>
-              <AreaChart data={gastosChart} margin={{ top: 4, right: 20, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="gIngresos" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#2563EB" stopOpacity={0.25} />
-                    <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="gGastos" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#DC2626" stopOpacity={0.25} />
-                    <stop offset="95%" stopColor="#DC2626" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="gGanancias" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#16A34A" stopOpacity={0.25} />
-                    <stop offset="95%" stopColor="#16A34A" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="mes" interval={compactCharts ? "preserveStartEnd" : 0} minTickGap={compactCharts ? 24 : 12} tick={{ fontSize: compactCharts ? 9 : 10, fontWeight: 700 }} />
-                <YAxis tick={{ fontSize: 10 }} tickFormatter={fmtAxis} />
-                <Tooltip formatter={(v: any) => fmt(Number(v))} />
-                <Legend iconSize={compactCharts ? 8 : 12} wrapperStyle={{ fontSize: compactCharts ? 9 : 11, fontWeight: 700, width: "100%" }} />
-                <Area type="monotone" dataKey="Ingresos" stroke="#2563EB" strokeWidth={2} fill="url(#gIngresos)" />
-                <Area type="monotone" dataKey="Gastos" stroke="#DC2626" strokeWidth={2} fill="url(#gGastos)" />
-                <Area type="monotone" dataKey="Ganancia neta" stroke="#16A34A" strokeWidth={2} fill="url(#gGanancias)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-      </div>
-
-      {/* ── TABLA ESTADO RESERVAS ─────────────────────────────────── */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100">
-          <p className="text-[13px] font-black text-slate-700 tracking-tight">Resumen por Estado de Reserva</p>
-        </div>
-        <div className="grid grid-cols-2 gap-px bg-slate-100 sm:grid-cols-5">
-          {[
-            { label: "Pendientes",  value: kpi.pendientes,  color: "text-amber-600 bg-amber-50"   },
-            { label: "Confirmadas", value: kpi.confirmadas, color: "text-blue-600 bg-blue-50"     },
-            { label: "En Curso",    value: kpi.en_curso,    color: "text-purple-600 bg-purple-50" },
-            { label: "Finalizadas", value: kpi.finalizadas, color: "text-emerald-600 bg-emerald-50" },
-            { label: "Canceladas",  value: kpi.canceladas,  color: "text-red-600 bg-red-50"       },
-          ].map((s) => (
-            <div key={s.label} className={`flex min-w-0 flex-col items-center justify-center gap-1 px-2 py-4 text-center sm:py-6 ${s.color}`}>
-              <p className="text-2xl font-black sm:text-3xl">{s.value}</p>
-              <p className="max-w-full break-words text-[9px] font-black uppercase leading-tight tracking-[0.06em] opacity-70 sm:text-[10px] sm:tracking-widest">{s.label}</p>
-            </div>
-          ))}
-        </div>
       </div>
 
     </div>
