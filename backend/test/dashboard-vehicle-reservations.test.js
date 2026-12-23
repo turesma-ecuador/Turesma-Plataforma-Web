@@ -74,8 +74,10 @@ test("agrupa todas las reservas no canceladas por vehículo e incluye las no asi
   );
   assert.match(vehicleQuery, /COUNT\(\*\) FILTER \(WHERE r\.estado <> 'cancelada'\)/);
   assert.match(vehicleQuery, /GROUP BY r\.vehiculo_id/);
-  assert.match(vehicleQuery, /FULL OUTER JOIN mantenimiento_por_vehiculo/);
-  assert.match(vehicleQuery, /IS NOT DISTINCT FROM/);
+  assert.match(vehicleQuery, /LEFT JOIN mantenimiento_por_vehiculo/);
+  assert.match(vehicleQuery, /UNION ALL/);
+  assert.match(vehicleQuery, /WHERE NOT EXISTS/);
+  assert.doesNotMatch(vehicleQuery, /FULL OUTER JOIN|IS NOT DISTINCT FROM/);
   assert.doesNotMatch(vehicleQuery, /v\.activo = true|LIMIT 8|BETWEEN/);
   assert.equal(responseBody.vehiculos.length, 3);
   assert.equal(responseBody.vehiculoMasUsado.placa, "GSK-2228");

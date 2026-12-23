@@ -70,14 +70,26 @@ const getDashboardData = async (req: any, res: any) => {
           ),
           resumen_vehiculos AS (
             SELECT
-              COALESCE(r.vehiculo_id, m.vehiculo_id) AS vehiculo_id,
+              r.vehiculo_id,
               COALESCE(r.ingresos, 0)::numeric AS ingresos,
               COALESCE(m.gasto, 0)::numeric AS gasto,
               (COALESCE(r.ingresos, 0) - COALESCE(m.gasto, 0))::numeric AS ganancias,
               COALESCE(r.reservas, 0)::int AS reservas
             FROM reservas_por_vehiculo r
-            FULL OUTER JOIN mantenimiento_por_vehiculo m
-              ON r.vehiculo_id IS NOT DISTINCT FROM m.vehiculo_id
+            LEFT JOIN mantenimiento_por_vehiculo m ON m.vehiculo_id = r.vehiculo_id
+            UNION ALL
+            SELECT
+              m.vehiculo_id,
+              0::numeric AS ingresos,
+              m.gasto,
+              -m.gasto AS ganancias,
+              0::int AS reservas
+            FROM mantenimiento_por_vehiculo m
+            WHERE NOT EXISTS (
+              SELECT 1
+              FROM reservas_por_vehiculo r
+              WHERE r.vehiculo_id = m.vehiculo_id
+            )
           )
           SELECT
             rv.vehiculo_id,
