@@ -798,8 +798,7 @@ const resumenCotizaciones = async (_req: any, res: any) => {
          COUNT(*) FILTER (WHERE estado IN ('pendiente', 'negociacion')) AS pendientes,
          COUNT(*) FILTER (WHERE estado = 'aprobada')    AS aprobadas,
          COUNT(*) FILTER (WHERE estado = 'rechazada')   AS rechazadas,
-         COUNT(*) AS total,
-         COALESCE(SUM(precio_final) FILTER (WHERE estado = 'aprobada'), 0) AS ingresos_generados
+         COUNT(*) AS total
        FROM cotizaciones`
     );
     return res.json(result.rows[0]);

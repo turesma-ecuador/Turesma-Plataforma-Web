@@ -13,7 +13,7 @@ import { CaseAssignment, type AdminResponsable, type AssignmentHistoryEntry } fr
 import {
   FileText, Check, X, Eye, Loader2,
   MapPin, Users, Calendar, DollarSign, Clock, Car,
-  MessageSquare, TrendingUp, CheckCircle2, XCircle,
+  MessageSquare, CheckCircle2, XCircle,
   Printer, Send, Download, RefreshCw
 } from "lucide-react";
 
@@ -64,7 +64,6 @@ type Resumen = {
   aprobadas: number;
   rechazadas: number;
   total: number;
-  ingresos_generados: number;
 };
 
 type RequerimientoPersonalizado = {
@@ -695,12 +694,11 @@ function AdminCotizacionesContent() {
 
       {/* KPI CARDS */}
       {activeSection === "cotizaciones" && resumen && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
           {[
             { label: "Pendientes", val: resumen.pendientes, color: "text-amber-600", bg: "bg-amber-50", border: "border-amber-200", icon: Clock },
             { label: "Aprobadas", val: resumen.aprobadas,  color: "text-emerald-600", bg: "bg-emerald-50", border: "border-emerald-200", icon: CheckCircle2 },
             { label: "Rechazadas", val: resumen.rechazadas, color: "text-red-500", bg: "bg-red-50", border: "border-red-200", icon: XCircle },
-            { label: "Ingresos generados", val: `$${Number(resumen.ingresos_generados).toFixed(0)}`, color: "text-slate-900", bg: "bg-white", border: "border-slate-200", icon: TrendingUp },
           ].map(k => (
             <div key={k.label} className={`${k.bg} border ${k.border} rounded-2xl p-4 sm:p-5 shadow-sm flex items-start justify-between`}>
               <div>

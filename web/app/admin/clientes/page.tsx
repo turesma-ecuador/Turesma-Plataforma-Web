@@ -35,7 +35,7 @@ type Cliente = {
   activo: boolean;
   creado_en: string;
   total_reservas?: number;
-  total_gastado?: number;
+  total_cobrado?: number;
 };
 
 type ReservaCliente = {
@@ -121,12 +121,14 @@ export default function AdminClientesPage() {
               return {
                 ...u,
                 total_reservas: arr.length,
-                total_gastado: arr
-                  .filter((r: any) => r.estado !== "cancelada")
-                  .reduce((s: number, r: any) => s + Number(r.total || 0), 0),
+                total_cobrado: arr.reduce(
+                  (s: number, r: { monto_pagado?: number | string | null }) =>
+                    s + Number(r.monto_pagado ?? 0),
+                  0
+                ),
               };
             } catch {
-              return { ...u, total_reservas: 0, total_gastado: 0 };
+              return { ...u, total_reservas: 0, total_cobrado: 0 };
             }
           })
       );
@@ -300,7 +302,7 @@ export default function AdminClientesPage() {
     c.email.toLowerCase().includes(search.toLowerCase())
   );
 
-  const totalGastado = clientes.reduce((s, c) => s + (c.total_gastado ?? 0), 0);
+  const totalCobrado = clientes.reduce((s, c) => s + (c.total_cobrado ?? 0), 0);
   const totalReservas = clientes.reduce((s, c) => s + (c.total_reservas ?? 0), 0);
 
   return (
@@ -328,9 +330,9 @@ export default function AdminClientesPage() {
           <p className="text-3xl sm:text-4xl font-black text-amber-700 mt-1">{totalReservas}</p>
         </div>
         <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5">
-          <p className="text-[10px] font-black uppercase text-emerald-400 tracking-widest">Total Facturado</p>
+          <p className="text-[10px] font-black uppercase text-emerald-400 tracking-widest">Total cobrado</p>
           <p className="text-3xl font-black text-emerald-700 mt-1">
-            ${totalGastado.toLocaleString("es-EC", { maximumFractionDigits: 0 })}
+            ${totalCobrado.toLocaleString("es-EC", { maximumFractionDigits: 0 })}
           </p>
         </div>
       </div>
@@ -383,7 +385,7 @@ export default function AdminClientesPage() {
                 </div>
                 <div className="flex items-center gap-4 text-[11px] text-slate-500">
                   <span className="flex items-center gap-1.5"><ShoppingCart size={13} className="text-blue-500" /> {c.total_reservas ?? 0} reservas</span>
-                  <span className="flex items-center gap-1.5"><DollarSign size={13} className="text-emerald-500" /> ${(c.total_gastado ?? 0).toLocaleString("es-EC", { maximumFractionDigits: 0 })}</span>
+                  <span className="flex items-center gap-1.5"><DollarSign size={13} className="text-emerald-500" /> ${(c.total_cobrado ?? 0).toLocaleString("es-EC", { maximumFractionDigits: 0 })}</span>
                 </div>
                 <div className="flex gap-2 pt-1 items-center">
                   <WhatsAppButton telefono={c.telefono} title={`WhatsApp de ${c.nombre}`} mensaje={`Hola ${c.nombre}, le saludamos de Turesma S.A.`} />
@@ -402,7 +404,7 @@ export default function AdminClientesPage() {
             <table className="min-w-[700px] w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-100">
-                  {["Cliente", "Email", "Reservas", "Facturado", "Estado", "Acciones"].map((h) => (
+                  {["Cliente", "Email", "Reservas", "Cobrado", "Estado", "Acciones"].map((h) => (
                     <th key={h} className="px-5 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">{h}</th>
                   ))}
                 </tr>
@@ -436,7 +438,7 @@ export default function AdminClientesPage() {
                       <div className="flex items-center gap-1.5">
                         <DollarSign size={13} className="text-emerald-500" />
                         <span className="font-black text-slate-700">
-                          ${(c.total_gastado ?? 0).toLocaleString("es-EC", { maximumFractionDigits: 0 })}
+                          ${(c.total_cobrado ?? 0).toLocaleString("es-EC", { maximumFractionDigits: 0 })}
                         </span>
                       </div>
                     </td>
@@ -637,8 +639,8 @@ export default function AdminClientesPage() {
                 <p className="text-[10px] font-black uppercase text-amber-400 mt-1">Reservas</p>
               </div>
               <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center">
-                <p className="text-2xl font-black text-emerald-700">${(detalle.total_gastado ?? 0).toLocaleString()}</p>
-                <p className="text-[10px] font-black uppercase text-emerald-400 mt-1">Facturado</p>
+                <p className="text-2xl font-black text-emerald-700">${(detalle.total_cobrado ?? 0).toLocaleString()}</p>
+                <p className="text-[10px] font-black uppercase text-emerald-400 mt-1">Total cobrado</p>
               </div>
             </div>
 

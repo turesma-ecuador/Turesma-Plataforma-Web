@@ -287,16 +287,16 @@ export const AnalyticsDashboard = () => {
       {/* ── KPI PRINCIPAL ─────────────────────────────────────────── */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
         <KPICard
-          label="Ingresos netos"
+          label="Cobrado neto"
           value={fmt(kpi.ingresos)}
-          sub="Cobros netos tras devoluciones"
+          sub="Pagos recibidos menos devoluciones"
           color="border-blue-200 bg-blue-50 text-blue-800"
           icon={DollarSign}
         />
         <KPICard
           label="Ganancias"
           value={fmt(kpi.ganancias)}
-          sub="Ingresos netos menos gastos"
+          sub="Cobrado neto menos gastos"
           color="border-emerald-200 bg-emerald-50 text-emerald-800"
           icon={TrendingUp}
         />

@@ -366,7 +366,7 @@ const exportarReporteCSV = async (req, res) => {
       const result = await pool.query(
         `SELECT u.nombre, u.email, u.telefono, u.cedula, u.estado_verificacion,
                 u.activo, COUNT(r.id)::int AS total_reservas,
-                COALESCE(SUM(CASE WHEN r.estado <> 'cancelada' THEN r.total ELSE 0 END), 0) AS total_facturado
+                COALESCE(SUM(r.monto_pagado), 0) AS total_cobrado
          FROM usuarios u
          LEFT JOIN reservas r ON r.usuario_id = u.id
          WHERE LOWER(u.rol) = 'cliente'
@@ -374,7 +374,7 @@ const exportarReporteCSV = async (req, res) => {
          ORDER BY u.nombre ASC`
       );
       rows = result.rows;
-      headers = ["nombre", "email", "telefono", "cedula", "estado_verificacion", "activo", "total_reservas", "total_facturado"];
+      headers = ["nombre", "email", "telefono", "cedula", "estado_verificacion", "activo", "total_reservas", "total_cobrado"];
       headerLabels = {
         nombre: "Nombre",
         email: "Correo electrónico",
@@ -383,7 +383,7 @@ const exportarReporteCSV = async (req, res) => {
         estado_verificacion: "Verificación",
         activo: "Estado",
         total_reservas: "Total de reservas",
-        total_facturado: "Total facturado (USD)",
+        total_cobrado: "Total cobrado (USD)",
       };
       filename = "reporte_clientes";
     } else {

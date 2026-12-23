@@ -86,3 +86,46 @@ test("exporta solo las reservas por atender cuando se filtra esa vista", async (
   assert.match(capturedQuery, /COALESCE\(r\.estado, ''\) NOT IN \('en_curso', 'finalizada', 'cancelada'\)/);
   assert.match(responseBody, /N.º de reserva/);
 });
+
+test("exporta el cobrado por cliente en lugar del total de sus reservas", async () => {
+  const originalQuery = pool.query;
+  let capturedQuery = "";
+  let responseBody = "";
+  pool.query = async (query) => {
+    capturedQuery = query;
+    return {
+      rows: [{
+        nombre: "Cliente de prueba",
+        email: "cliente@example.com",
+        telefono: "0990000000",
+        cedula: "0000000000",
+        estado_verificacion: "verificado",
+        activo: true,
+        total_reservas: 2,
+        total_cobrado: "35.00",
+      }],
+    };
+  };
+  const response = {
+    setHeader() {},
+    status(code) {
+      assert.equal(code, 200);
+      return this;
+    },
+    send(body) {
+      responseBody = body;
+      return this;
+    },
+  };
+
+  try {
+    await exportarReporteCSV({ query: { tipo: "clientes" } }, response);
+  } finally {
+    pool.query = originalQuery;
+  }
+
+  assert.match(capturedQuery, /SUM\(r\.monto_pagado\).*AS total_cobrado/s);
+  assert.doesNotMatch(capturedQuery, /r\.total/);
+  assert.match(responseBody, /Total cobrado \(USD\)/);
+  assert.match(responseBody, /35\.00/);
+});
